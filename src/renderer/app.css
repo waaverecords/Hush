@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+:root {
+    color-scheme: light dark;
+}
+
+@theme inline {
+    --color-*: initial;
+    --color-surface: var(--surface);
+    --color-hover: var(--hover);
+    --color-selected: var(--selected);
+    --color-line: var(--line);
+    --color-field: var(--field);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-accent: var(--accent);
+    --color-on-accent: var(--on-accent);
+}
