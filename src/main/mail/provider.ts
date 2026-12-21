@@ -10,22 +10,22 @@ export interface Provider {
     mx: RegExp;
     config: (address?: string) => OAuthConfig;
     getAddress: (accessToken: string) => Result<string>;
-    getChanges: (accessToken: Effect.Effect<string>, since?: string) => Result<Changes>;
-    createMailProvider?: (accessToken: Effect.Effect<string, HushError>) => MailProvider;
+    getMailbox?: (accessToken: string) => Mailbox;
 }
 
-export interface Changes {
-    ids?: string[];
-    marker: string;
-}
-
-export interface MailProvider {
+export interface Mailbox {
+    getChanges(since?: string): Result<Changes>;
     getFolders: Result<Folder[]>;
     getMessages(options: { folder?: string, query?: string, cursor?: string }): Result<Page>;
     getMessage(id: string): Result<Message>;
     updateMessage(id: string, change: { read?: boolean, folder?: string }): Result<void>;
     saveDraft(draft: Draft): Result<string>;
     sendDraft(id: string): Result<void>;
+}
+
+export interface Changes {
+    ids?: string[];
+    marker: string;
 }
 
 export interface Folder {

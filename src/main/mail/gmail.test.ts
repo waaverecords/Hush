@@ -1,11 +1,11 @@
 import { Effect } from 'effect';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { httpLayer } from '../http.ts';
-import { createMailProvider, getChanges } from './gmail.ts';
+import { getMailbox } from './gmail.ts';
 import * as outlook from './outlook.ts';
 
 const base64 = (text: string) => Buffer.from(text).toString('base64url');
-const gmail = createMailProvider(Effect.succeed('token'));
+const gmail = getMailbox('token');
 const run = <A, E>(effect: Effect.Effect<A, E, any>) => Effect.runPromise(Effect.provide(effect, httpLayer) as Effect.Effect<A, E>);
 const calls: { method: string, path: string, body?: any }[] = [];
 let replies: Record<string, object>, failures: number[];
@@ -123,19 +123,18 @@ test('retries reading, but never sending', async () => {
 });
 
 test('lists what changed, and starts over when the marker is too old', async () => {
-    const token = Effect.succeed('token');
     replies['GET /profile'] = { emailAddress: 'a@b.com', historyId: '9' };
     replies['GET /history'] = { historyId: '7', history: [{ messagesAdded: [{ message: { id: 'm1' } }] }, { labelsRemoved: [{ message: { id: 'm1' } }], messagesDeleted: [{ message: { id: 'm2' } }] }] };
-    expect(await run(getChanges(token))).toEqual({ marker: '9' });
-    expect(await run(getChanges(token, '5'))).toEqual({ ids: ['m1', 'm2'], marker: '7' });
+    expect(await run(gmail.getChanges())).toEqual({ marker: '9' });
+    expect(await run(gmail.getChanges('5'))).toEqual({ ids: ['m1', 'm2'], marker: '7' });
     replies['GET /history'] = { historyId: '7' };
-    expect(await run(getChanges(token, '7'))).toEqual({ ids: [], marker: '7' });
+    expect(await run(gmail.getChanges('7'))).toEqual({ ids: [], marker: '7' });
     failures = [404];
-    expect(await run(getChanges(token, '1'))).toEqual({ marker: '9' });
+    expect(await run(gmail.getChanges('1'))).toEqual({ marker: '9' });
 });
 
 test('lists what changed in Outlook, and starts over when the marker is too old', async () => {
-    const token = Effect.succeed('token'), start = '/v1.0/me/mailFolders/inbox/messages/delta', next = 'https://graph.microsoft.com/next', marker = 'https://graph.microsoft.com/marker';
+    const token = 'token', start = '/v1.0/me/mailFolders/inbox/messages/delta', next = 'https://graph.microsoft.com/next', marker = 'https://graph.microsoft.com/marker';
     replies[`GET ${start}`] = { value: [{ id: 'm0' }], '@odata.deltaLink': marker };
     replies['GET /marker'] = { value: [{ id: 'm1', isRead: true }], '@odata.nextLink': next };
     replies['GET /next'] = { value: [{ id: 'm2', '@removed': { reason: 'deleted' } }], '@odata.deltaLink': marker };

@@ -32,7 +32,10 @@ const ResponseError = Schema.Struct({
     error_description: Schema.optionalKey(Schema.String),
 });
 
-export const sendTokenRequest = (config: OAuthConfig, body: Record<string, string>) =>
+export const sendTokenRequest = (
+    config: OAuthConfig,
+    body: Record<string, string>
+) =>
     sendOAuthRequest(
         HttpClientRequest.post(config.tokenUrl).pipe(
             HttpClientRequest.bodyUrlParams({

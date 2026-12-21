@@ -3,7 +3,7 @@ import { HttpClientRequest } from 'effect/http';
 import type { Summary } from '../../shared/contract.ts';
 import { GenericError } from '../../shared/errors.ts';
 import { type OAuthConfig, sendOAuthRequest } from './oauth.ts';
-import type { Changes, Folder, MailProvider, Result } from './provider.ts';
+import type { Folder, Mailbox } from './provider.ts';
 
 export const mx = /\.google(mail)?\.com$/i;
 
@@ -25,7 +25,7 @@ export const config = (address?: string): OAuthConfig => ({
 });
 
 export const getAddress = (accessToken: string) => Effect.map(
-    sendRequest(Effect.succeed(accessToken), '/profile', ProfileResponse),
+    sendRequest(accessToken, '/profile', ProfileResponse),
     profile => profile.emailAddress
 );
 
@@ -34,61 +34,18 @@ const ProfileResponse = Schema.Struct({
     historyId: Schema.String
 });
 
-// TODO: change parameter order
 const sendRequest = <A>(
-    accessToken: Effect.Effect<string>,
+    accessToken: string,
     path: string,
     responseSchema: Schema.Codec<A, any>,
     body?: object,
     method: 'GET' | 'POST' | 'PUT' = body ? 'POST' : 'GET'
-) => Effect.flatMap(
-    accessToken,
-    accessToken => sendOAuthRequest(
-        HttpClientRequest.make(method)('https://gmail.googleapis.com/gmail/v1/users/me' + path).pipe(
-            HttpClientRequest.bearerToken(accessToken),
-            body ? HttpClientRequest.bodyJsonUnsafe(body) : identity
-        ),
-        responseSchema
-    )
-);
-
-export const getChanges = (
-    accessToken: Effect.Effect<string>,
-    since?: string
-): Result<Changes> => Effect.gen(function* () {
-
-    if (!since)
-        return { marker: (yield* sendRequest(accessToken, '/profile', ProfileResponse)).historyId };
-
-    const ids = new Set<string>();
-    let marker: string | undefined;
-    let pageToken: string | undefined;
-    do {
-        const params = new URLSearchParams({
-            startHistoryId: since,
-            maxResults: '500',
-            ...pageToken && { pageToken },
-        });
-
-        const page = yield* sendRequest(accessToken, `/history?${params}`, HistoryResponse);
-        for (const { messagesAdded = [], messagesDeleted = [], labelsAdded = [], labelsRemoved = [] } of page.history ?? [])
-            for (const { message } of [...messagesAdded, ...messagesDeleted, ...labelsAdded, ...labelsRemoved])
-                ids.add(message.id);
-
-        marker ??= page.historyId;
-        pageToken = page.nextPageToken;
-
-    } while (pageToken);
-
-    return {
-        ids: [...ids],
-        marker
-    };
-}).pipe(
-    Effect.catchIf(
-        error => !!since && error._tag === 'HttpClientError' && error.response?.status === 404,
-        () => getChanges(accessToken)
-    )
+) => sendOAuthRequest(
+    HttpClientRequest.make(method)('https://gmail.googleapis.com/gmail/v1/users/me' + path).pipe(
+        HttpClientRequest.bearerToken(accessToken),
+        body ? HttpClientRequest.bodyJsonUnsafe(body) : identity
+    ),
+    responseSchema
 );
 
 const _Changed = Schema.optionalKey(Schema.Array(Schema.Struct({
@@ -108,7 +65,7 @@ const HistoryResponse = Schema.Struct({
     nextPageToken: Schema.optionalKey(Schema.String),
 });
 
-export const createMailProvider = (accessToken: Effect.Effect<string>): MailProvider => {
+export const getMailbox = (accessToken: string): Mailbox => {
 
     const getDraftId = (messageId: string) => Effect.flatMap(
         sendRequest(accessToken, '/drafts?maxResults=500', DraftsResponse),
@@ -119,7 +76,43 @@ export const createMailProvider = (accessToken: Effect.Effect<string>): MailProv
         }
     );
 
-    return {
+    const mailbox: Mailbox = {
+
+        getChanges: since => Effect.gen(function* () {
+
+            if (!since)
+                return { marker: (yield* sendRequest(accessToken, '/profile', ProfileResponse)).historyId };
+
+            const ids = new Set<string>();
+            let marker: string | undefined;
+            let pageToken: string | undefined;
+            do {
+                const params = new URLSearchParams({
+                    startHistoryId: since,
+                    maxResults: '500',
+                    ...pageToken && { pageToken },
+                });
+
+                const page = yield* sendRequest(accessToken, `/history?${params}`, HistoryResponse);
+                for (const { messagesAdded = [], messagesDeleted = [], labelsAdded = [], labelsRemoved = [] } of page.history ?? [])
+                    for (const { message } of [...messagesAdded, ...messagesDeleted, ...labelsAdded, ...labelsRemoved])
+                        ids.add(message.id);
+
+                marker ??= page.historyId;
+                pageToken = page.nextPageToken;
+
+            } while (pageToken);
+
+            return {
+                ids: [...ids],
+                marker
+            };
+        }).pipe(
+            Effect.catchIf(
+                error => !!since && error._tag === 'HttpClientError' && error.response?.status === 404,
+                () => mailbox.getChanges()
+            )
+        ),
 
         getFolders: Effect.map(
             sendRequest(accessToken, '/labels', LabelsResponse),
@@ -233,6 +226,8 @@ export const createMailProvider = (accessToken: Effect.Effect<string>): MailProv
             ).pipe(Effect.asVoid)
         ,
     };
+
+    return mailbox;
 };
 
 const LabelsResponse = Schema.Struct({ labels: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.optionalKey(Schema.String) })) });

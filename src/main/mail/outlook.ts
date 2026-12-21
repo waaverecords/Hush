@@ -14,13 +14,13 @@ export const config = (address?: string): OAuthConfig => ({
     params: address ? { login_hint: address } : { prompt: 'select_account' }
 });
 
-const request = <A>(accessToken: Effect.Effect<string, HushError>, reply: Schema.Codec<A, any>, url: string) =>
-    Effect.flatMap(accessToken, token => sendOAuthRequest(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(token)), reply));
+const request = <A>(accessToken: string, reply: Schema.Codec<A, any>, url: string) =>
+    sendOAuthRequest(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(accessToken)), reply);
 
 export const getAddress = (accessToken: string) =>
-    request(Effect.succeed(accessToken), Profile, 'https://graph.microsoft.com/v1.0/me').pipe(Effect.map(profile => profile.mail ?? profile.userPrincipalName));
+    request(accessToken, Profile, 'https://graph.microsoft.com/v1.0/me').pipe(Effect.map(profile => profile.mail ?? profile.userPrincipalName));
 
-export const getChanges = (accessToken: Effect.Effect<string, HushError>, since?: string): Effect.Effect<Changes, HushError, HttpClient.HttpClient> => Effect.gen(function* () {
+export const getChanges = (accessToken: string, since?: string): Effect.Effect<Changes, HushError, HttpClient.HttpClient> => Effect.gen(function* () {
     const ids = new Set<string>();
     let link = since ?? `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?${new URLSearchParams({
         $select: 'isRead',
