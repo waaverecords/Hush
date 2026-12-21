@@ -1,0 +1,15 @@
+{
+    "plugins": [
+        "typescript",
+        "unicorn",
+        "oxc",
+        "react"
+    ],
+    "rules": {
+        "no-unused-expressions": [
+            "warn",
+            { "allowTernary": true }
+        ]
+    },
+    "ignorePatterns": ["dist"]
+}

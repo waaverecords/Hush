@@ -1,5 +1,10 @@
-import type { OAuthConfig } from '../oauth.ts';
-import type { Draft, Folder, MailProvider, Message, Summary } from '../../shared/provider.ts';
+import { Effect, identity, Schema } from 'effect';
+import { type HttpClient, HttpClientRequest } from 'effect/http';
+import type { Summary } from '../../shared/contract.ts';
+import { GenericError, type HushError } from '../../shared/errors.ts';
+import { toHushError } from '../errors.ts';
+import { type OAuthConfig, executeProvider } from './provider-api.ts';
+import type { Changes, Folder, MailProvider } from './provider.ts';
 
 const api = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
@@ -17,8 +22,7 @@ export const config = (address?: string): OAuthConfig => ({
     },
 });
 
-export const addressOf = (profile: { emailAddress: string }) => profile.emailAddress;
-export const profileUrl = `${api}/profile`;
+export const getAddress = (accessToken: string) => Effect.map(request(Effect.succeed(accessToken), Profile, '/profile'), profile => profile.emailAddress);
 
 const systemFolders: Folder[] = [
     { id: 'INBOX', name: 'Inbox' },
@@ -28,120 +32,154 @@ const systemFolders: Folder[] = [
     { id: 'TRASH', name: 'Trash' }
 ];
 
-export class GmailProvider implements MailProvider {
-    #accessToken: () => Promise<string>;
+const request = <A>(accessToken: Effect.Effect<string, HushError>, reply: Schema.Codec<A, any>, path: string, body?: object, method: 'GET' | 'POST' | 'PUT' = body ? 'POST' : 'GET') =>
+    Effect.flatMap(accessToken, token => executeProvider(HttpClientRequest.make(method)(api + path).pipe(
+        HttpClientRequest.bearerToken(token),
+        body ? HttpClientRequest.bodyJsonUnsafe(body) : identity
+    ), reply)).pipe(Effect.mapError(toHushError));
 
-    constructor(accessToken: () => Promise<string>) {
-        this.#accessToken = accessToken;
-    }
+export const getChanges = (accessToken: Effect.Effect<string, HushError>, since?: string): Effect.Effect<Changes, HushError, HttpClient.HttpClient> => Effect.gen(function* () {
+    if (!since) return { marker: (yield* request(accessToken, Profile, '/profile')).historyId };
+    const ids = new Set<string>();
+    let marker: string | undefined, pageToken: string | undefined;
+    do {
+        const page: typeof History.Type = yield* request(accessToken, History, `/history?${new URLSearchParams({ startHistoryId: since, maxResults: '500', ...pageToken && { pageToken } })}`);
+        for (const { messagesAdded = [], messagesDeleted = [], labelsAdded = [], labelsRemoved = [] } of page.history ?? [])
+            for (const { message } of [...messagesAdded, ...messagesDeleted, ...labelsAdded, ...labelsRemoved]) ids.add(message.id);
+        marker ??= page.historyId;
+        pageToken = page.nextPageToken;
+    } while (pageToken);
+    return { ids: [...ids], marker };
+}).pipe(Effect.catchIf(error => !!since && error._tag === 'GenericError' && error.status === 404, () => getChanges(accessToken)));
 
-    async #request(path: string, body?: object, method = body ? 'POST' : 'GET') {
-        const response = await fetch(api + path, {
-            method,
-            headers: { Authorization: `Bearer ${await this.#accessToken()}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-        });
-        const json = await response.json();
-        if (!response.ok) throw new Error(json.error.message);
-        return json;
-    }
+export const connect = (accessToken: Effect.Effect<string, HushError>): MailProvider => {
+    const get = <A>(reply: Schema.Codec<A, any>, path: string) => request(accessToken, reply, path);
 
-    async getFolders() {
-        const { labels } = await this.#request('/labels');
-        return [...systemFolders, ...labels.filter((label: any) => label.type === 'user').map(({ id, name }: Folder) => ({ id, name }))];
-    }
+    const draftId = (messageId: string) => Effect.flatMap(get(Drafts, '/drafts?maxResults=500'), ({ drafts = [] }) => {
+        const draft = drafts.find(draft => draft.message.id === messageId);
+        return draft ? Effect.succeed(draft.id) : Effect.fail(new GenericError({ message: 'Draft not found' }));
+    });
 
-    async getMessages({ folder, query, cursor }: { folder?: string, query?: string, cursor?: string }) {
-        const { messages = [], nextPageToken } = await this.#request(`/messages?${new URLSearchParams({
-            maxResults: '25', // each one takes its own request below
-            includeSpamTrash: String(folder === 'SPAM' || folder === 'TRASH'),
-            ...folder && { labelIds: folder },
-            ...query && { q: query },
-            ...cursor && { pageToken: cursor }
-        })}`);
-        return {
-            messages: await Promise.all(messages.map(async ({ id }: { id: string }) =>
-                toSummary(await this.#request(`/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)))) as Summary[],
-            cursor: nextPageToken as string | undefined
-        };
-    }
+    return {
+        getFolders: Effect.map(get(Labels, '/labels'), ({ labels }) =>
+            [...systemFolders, ...labels.filter(label => label.type === 'user').map(({ id, name }) => ({ id, name }))]),
 
-    async getMessage(id: string): Promise<Message> {
-        const message = await this.#request(`/messages/${id}`);
-        const parts = bodyParts(message.payload);
-        const content = (type: string) => Buffer.from(parts.find(part => part.mimeType === type)?.body.data ?? '', 'base64url').toString();
-        return {
-            ...toSummary(message),
-            to: addresses(header(message, 'To')),
-            cc: addresses(header(message, 'Cc')),
-            html: content('text/html') || `<div style="white-space: pre-wrap">${content('text/plain').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`
-        };
-    }
+        getMessages: ({ folder, query, cursor }) => Effect.gen(function* () {
+            const { messages = [], nextPageToken } = yield* get(List, `/messages?${new URLSearchParams({
+                maxResults: '25',
+                includeSpamTrash: String(folder === 'SPAM' || folder === 'TRASH'),
+                ...folder && { labelIds: folder },
+                ...query && { q: query },
+                ...cursor && { pageToken: cursor }
+            })}`);
+            return {
+                messages: yield* Effect.forEach(messages, ({ id }) =>
+                    Effect.map(get(GmailMessage, `/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`), toSummary), { concurrency: 'unbounded' }),
+                ...nextPageToken && { cursor: nextPageToken }
+            };
+        }),
 
-    // Labels stay on when moving, since a message can have several and the one being viewed isn't known here
-    async updateMessage(id: string, { read, folder }: { read?: boolean, folder?: string }) {
-        await this.#request(`/messages/${id}/modify`, {
+        getMessage: id => Effect.map(get(GmailMessage, `/messages/${id}`), message => {
+            const parts = bodyParts(message.payload);
+            const content = (type: string) => Buffer.from(parts.find(part => part.mimeType === type)?.body?.data ?? '', 'base64url').toString();
+            return {
+                ...toSummary(message),
+                to: addresses(header(message, 'To')),
+                cc: addresses(header(message, 'Cc')),
+                html: content('text/html') || `<div style="white-space: pre-wrap">${content('text/plain').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`
+            };
+        }),
+
+        updateMessage: (id, { read, folder }) => request(accessToken, Schema.Unknown, `/messages/${id}/modify`, {
             addLabelIds: [...read === false ? ['UNREAD'] : [], ...folder ? [folder] : []],
             removeLabelIds: [...read ? ['UNREAD'] : [], ...folder ? ['INBOX', 'SPAM', 'TRASH'].filter(id => id !== folder) : []]
-        });
-    }
+        }).pipe(Effect.asVoid),
 
-    // Returns a new id on every save, because Gmail replaces the draft's message
-    async saveDraft({ id, replyTo, to, cc = [], subject, html }: Draft) {
-        // A saved reply keeps its thread even when replyTo is no longer known
-        const source = replyTo ?? id;
-        const original = source && await this.#request(`/messages/${source}?format=metadata`);
-        const parent = original && header(original, replyTo ? 'Message-ID' : 'In-Reply-To');
-        const raw = [
-            ...to.length ? [`To: ${to.map(encodeAddress).join(',\r\n ')}`] : [],
-            ...cc.length ? [`Cc: ${cc.map(encodeAddress).join(',\r\n ')}`] : [],
-            `Subject: ${encodeWords(subject)}`,
-            ...parent ? [`In-Reply-To: ${parent}`, `References: ${header(original, 'References')}${replyTo ? ` ${parent}` : ''}`] : [],
-            'MIME-Version: 1.0',
-            'Content-Type: text/html; charset=utf-8',
-            'Content-Transfer-Encoding: base64',
-            '',
-            Buffer.from(html).toString('base64').replace(/.{76}/g, '$&\r\n')
-        ].join('\r\n');
-        const message = { raw: Buffer.from(raw).toString('base64url'), ...parent && { threadId: original.threadId } };
-        const draft = id ? await this.#request(`/drafts/${await this.#draftId(id)}`, { message }, 'PUT') : await this.#request('/drafts', { message });
-        return draft.message.id as string;
-    }
+        saveDraft: ({ id, replyTo, to, cc = [], subject, html }) => Effect.gen(function* () {
+            const source = replyTo ?? id;
+            const original = source && (yield* get(GmailMessage, `/messages/${source}?format=metadata`));
+            const parent = original && header(original, replyTo ? 'Message-ID' : 'In-Reply-To');
+            const raw = [
+                ...to.length ? [`To: ${to.map(encodeAddress).join(',\r\n ')}`] : [],
+                ...cc.length ? [`Cc: ${cc.map(encodeAddress).join(',\r\n ')}`] : [],
+                `Subject: ${encodeWords(subject)}`,
+                ...parent ? [`In-Reply-To: ${parent}`, `References: ${header(original, 'References')}${replyTo ? ` ${parent}` : ''}`] : [],
+                'MIME-Version: 1.0',
+                'Content-Type: text/html; charset=utf-8',
+                'Content-Transfer-Encoding: base64',
+                '',
+                Buffer.from(html).toString('base64').replace(/.{76}/g, '$&\r\n')
+            ].join('\r\n');
+            const message = { raw: Buffer.from(raw).toString('base64url'), ...parent && { threadId: original.threadId } };
+            const draft = yield* id ? request(accessToken, Draft, `/drafts/${yield* draftId(id)}`, { message }, 'PUT') : request(accessToken, Draft, '/drafts', { message });
+            return draft.message.id;
+        }),
 
-    async sendDraft(id: string) {
-        await this.#request('/drafts/send', { id: await this.#draftId(id) });
-    }
+        sendDraft: id => Effect.flatMap(draftId(id), id => request(accessToken, Schema.Unknown, '/drafts/send', { id })).pipe(Effect.asVoid)
+    };
+};
 
-    // Gmail gives drafts a second id. Hush only uses message ids, so drafts opened from the Drafts folder work too
-    async #draftId(messageId: string): Promise<string> {
-        const { drafts = [] } = await this.#request('/drafts?maxResults=500');
-        const draft = drafts.find((draft: any) => draft.message.id === messageId);
-        if (!draft) throw new Error('Draft not found');
-        return draft.id;
-    }
+const Profile = Schema.Struct({
+    emailAddress: Schema.String,
+    historyId: Schema.String
+});
+
+const Changed = Schema.optionalKey(Schema.Array(Schema.Struct({ message: Schema.Struct({ id: Schema.String }) })));
+
+const History = Schema.Struct({
+    history: Schema.optionalKey(Schema.Array(Schema.Struct({ messagesAdded: Changed, messagesDeleted: Changed, labelsAdded: Changed, labelsRemoved: Changed }))),
+    nextPageToken: Schema.optionalKey(Schema.String),
+    historyId: Schema.String
+});
+const Labels = Schema.Struct({ labels: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.optionalKey(Schema.String) })) });
+const List = Schema.Struct({ messages: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String }))), nextPageToken: Schema.optionalKey(Schema.String) });
+const Draft = Schema.Struct({ id: Schema.String, message: Schema.Struct({ id: Schema.String }) });
+const Drafts = Schema.Struct({ drafts: Schema.optionalKey(Schema.Array(Draft)) });
+
+interface Part {
+    readonly mimeType?: string;
+    readonly filename?: string;
+    readonly headers?: readonly { readonly name: string, readonly value: string }[];
+    readonly body?: { readonly data?: string };
+    readonly parts?: readonly Part[];
 }
 
-const header = (message: any, name: string): string =>
-    message.payload.headers?.find((header: any) => header.name.toLowerCase() === name.toLowerCase())?.value ?? '';
+const Part = Schema.Struct({
+    mimeType: Schema.optionalKey(Schema.String),
+    filename: Schema.optionalKey(Schema.String),
+    headers: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String }))),
+    body: Schema.optionalKey(Schema.Struct({ data: Schema.optionalKey(Schema.String) })),
+    parts: Schema.optionalKey(Schema.Array(Schema.suspend((): Schema.Codec<Part> => Part)))
+});
 
-// Splits on commas, except inside quoted names
+const GmailMessage = Schema.Struct({
+    id: Schema.String,
+    threadId: Schema.String,
+    labelIds: Schema.optionalKey(Schema.Array(Schema.String)),
+    snippet: Schema.String,
+    internalDate: Schema.String,
+    payload: Part
+});
+type GmailMessage = typeof GmailMessage.Type;
+
+const header = (message: GmailMessage, name: string) =>
+    message.payload.headers?.find(header => header.name.toLowerCase() === name.toLowerCase())?.value ?? '';
+
 const addresses = (list: string) => (list.match(/("[^"]*"|[^,])+/g) ?? []).map(address => address.trim());
 
-// Parts with a filename are attachments
-const bodyParts = (part: any): any[] => part.filename ? [] : [part, ...(part.parts ?? []).flatMap(bodyParts)];
+const bodyParts = (part: Part): Part[] => part.filename ? [] : [part, ...(part.parts ?? []).flatMap(bodyParts)];
 
 const entities: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 
-const toSummary = (message: any): Summary => ({
+const toSummary = (message: GmailMessage): Summary => ({
     id: message.id,
     from: header(message, 'From'),
     subject: header(message, 'Subject'),
-    snippet: message.snippet.replace(/&(amp|lt|gt|quot|#39);/g, (entity: string) => entities[entity]),
+    snippet: message.snippet.replace(/&(amp|lt|gt|quot|#39);/g, entity => entities[entity]),
     date: new Date(Number(message.internalDate)),
     read: !message.labelIds?.includes('UNREAD')
 });
 
-// Headers are ASCII only, in encoded words of at most 75 characters
 const encodeWords = (text: string) => (text.match(/.{1,10}/gsu) ?? []).map(word => `=?utf-8?B?${Buffer.from(word).toString('base64')}?=`).join('\r\n ');
 
 const encodeAddress = (address: string) => address.replace(/^\s*"?(.*?)"?\s*(<[^<>]+>)\s*$/s, (_, name, email) => `${encodeWords(name)} ${email}`);

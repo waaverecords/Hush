@@ -17,7 +17,7 @@
 
 **Planned next: overview screen.** A grid of all mailboxes to compare, pick or add, opened from an "All mailboxes" item in the menu. To keep it easy to add:
 
-- `App` in `src/renderer/app.tsx` owns all mailbox state. `select` and `setView` are the only ways to switch or start adding, so the overview can call the same ones as the menu.
+- `src/renderer/store.ts` owns all mailbox state. `select` and `showAdd` are the only ways to switch or start adding, so the overview can call the same ones as the menu.
 - `view` says what is below the title bar. The overview is one more value, `'overview'`.
 - Each mailbox carries its own name, address, color and emails, which is all an overview card needs.
 
@@ -34,7 +34,7 @@
 
 **Show the keybind on hover:** hovering a control shows its action's label and current keybind. Both are read from the action, never typed into the component, so the hint stays right after a rebind.
 
-**Status:** not built yet. The current `onClick` handlers in `src/` call state setters or callback props directly and need to move to actions.
+**Status:** not built yet. Clicks already call the functions in `src/renderer/store.ts`, which the actions can run.
 
 
 ## 2026-12-20: Themes
@@ -66,7 +66,7 @@
 - The provider comes from the domain's public mail (MX) records, so custom domains work without a list to maintain. Some companies put a mail filter in front, which hides the provider.
 - The mailbox is the account that signed in, which can differ from the typed address. It is named after its address. Renaming comes later.
 - Adding the same mailbox again replaces its saved sign-in instead of making a duplicate.
-- A new provider needs a file in `src/main/mail/` and entries in `ProviderId` (`src/shared/hush.ts`), `src/main/accounts.ts` and `src/renderer/components/add-mailbox.tsx`.
+- A new provider needs a file in `src/main/mail/` and entries in `ProviderId` (`src/shared/contract.ts`), `src/main/mail/providers.ts` and `src/renderer/components/add-mailbox.tsx`.
 
 **Other options considered:** providers inside the menu (a stray click hides the sign-in), straight to the last provider's sign-in (wrong page when you want another one), and a search box (only pays off with many providers).
 
@@ -92,7 +92,7 @@
 | For | Use | How far |
 |---|---|---|
 | Errors | Effect | Failures are tagged errors, such as an expired sign-in, not plain messages. Effect also covers retries, timeouts and cancelling |
-| Structure | Effect services and layers | Only parts that talk to the outside: accounts, mail providers, database. Pure helpers stay plain functions |
+| Structure | Effect services and layers | Only parts that talk to the outside: accounts, mail providers, database. Pure helpers stay plain functions. Service classes end in `Service`, such as `MailService` in `mail-service.ts` |
 | Data checking | Effect Schema | Data from outside: provider replies, saved data |
 | Window-to-app calls | One shared contract | Each call lists the schema of its input, result and errors, so error kinds reach the window |
 | Logging | Effect's logger | Console and a size-limited local file. Never tokens or email content |
@@ -108,4 +108,18 @@
 
 **Open questions for releases:** where to publish, whether to pay for a signing certificate, and how the installed app gets its client IDs, which come from `.env` today.
 
-**Status:** not built yet.
+**Where things are**
+
+- `src/shared/contract.ts` lists every call from the window, with its schemas and the error kinds. `src/main/handlers.ts` answers them and `src/renderer/hush.ts` makes them.
+- Requests that only read are tried 3 times when the provider is busy or unreachable. Writes never are, so nothing is sent twice.
+- The log is `hush.log` in Electron's user data folder. At 1 MB it becomes `hush.log.<timestamp>.old`. Old logs are never deleted.
+- `npm run check` runs the type check, Oxlint and the tests.
+- `getChanges` in each provider file says what changed since last time, without fetching the emails. Made for polling, since the providers' push needs a server. Nothing calls it yet.
+
+**To add SQLite**
+
+- Accounts: write another layer for `AccountService` (`src/main/account-service.ts`) and use it in `src/main/main.ts` instead of `src/main/accounts-file.ts`. Nothing else knows how accounts are stored. Existing `accounts.json` files need importing.
+- Emails: the window reads all mail through `MailService` (`src/main/mail/mail-service.ts`), so saved emails go there.
+- The open email is tracked by id, so refreshing a list doesn't change what is open. Showing saved emails first and fresh ones after needs one more step: the window gets one answer per call today.
+
+**Status:** built, except SQLite and releases.
