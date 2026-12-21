@@ -12,7 +12,7 @@ const darken = `@media (prefers-color-scheme: dark) {
 
 export const EmailView = ({ email }: { email: Email }) => <>
     <h1 className="text-xl font-semibold">{email.subject || '(no subject)'}</h1>
-    <p className="mb-6 text-muted">{email.from}{email.to?.length ? ` to ${email.to.join(', ')}` : ''}</p>
+    <p className="mb-6 text-muted">{email.from || '(no sender)'}{email.to?.length ? ` to ${email.to.join(', ')}` : ''}</p>
     {email.html ? <iframe title="Email content" sandbox="allow-popups" srcDoc={`<!doctype html><base target="_blank"><style>${styles}${/prefers-color-scheme:\s*dark/i.test(email.html) ? '' : darken}</style>${email.html}`} className="-mx-2 min-h-0 flex-1" />
         : email.error ? <Problem what="This email didn't load" error={email.error} />
         : <p role="status" className="text-muted">Loading…</p>}

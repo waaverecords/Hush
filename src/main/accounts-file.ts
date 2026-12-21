@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Effect, Layer, Schema } from 'effect';
 import { app, safeStorage } from 'electron';
 import { Account } from '../shared/contract.ts';
-import { GenericError, SignInExpiredError } from '../shared/errors.ts';
+import { GenericError, SignInRequiredError } from '../shared/errors.ts';
 import { AccountService } from './account-service.ts';
 
 const file = join(app.getPath('userData'), 'accounts.json');
@@ -19,7 +19,7 @@ export const accountsFile = Layer.succeed(AccountService, {
 
     refreshToken: address => Effect.flatMap(load, saved => Effect.tryPromise({
         try: async () => (await safeStorage.decryptStringAsync(Buffer.from(saved.find(account => account.address === address)!.refreshToken, 'base64'))).result,
-        catch: () => new SignInExpiredError({ message: "the saved sign-in can't be read" })
+        catch: () => new SignInRequiredError({ message: "the saved sign-in can't be read" })
     })),
 
     save: (account, refreshToken) => Effect.gen(function* () {

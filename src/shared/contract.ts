@@ -9,8 +9,8 @@ export type Account = typeof Account.Type;
 
 export const Summary = Schema.Struct({
     id: Schema.String,
-    from: Schema.String,
-    subject: Schema.String,
+    from: Schema.optional(Schema.String),
+    subject: Schema.optional(Schema.String),
     snippet: Schema.String,
     date: Schema.Date,
     read: Schema.Boolean

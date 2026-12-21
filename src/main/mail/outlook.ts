@@ -1,8 +1,7 @@
 import { Effect, Schema } from 'effect';
 import { type HttpClient, HttpClientRequest } from 'effect/http';
 import type { HushError } from '../../shared/errors.ts';
-import { toHushError } from '../errors.ts';
-import { type OAuthConfig, executeProvider } from './provider-api.ts';
+import { type OAuthConfig, sendOAuthRequest } from './oauth.ts';
 import type { Changes } from './provider.ts';
 
 export const mx = /\.(outlook\.com|mx\.microsoft)$/i;
@@ -16,7 +15,7 @@ export const config = (address?: string): OAuthConfig => ({
 });
 
 const request = <A>(accessToken: Effect.Effect<string, HushError>, reply: Schema.Codec<A, any>, url: string) =>
-    Effect.flatMap(accessToken, token => executeProvider(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(token)), reply)).pipe(Effect.mapError(toHushError));
+    Effect.flatMap(accessToken, token => sendOAuthRequest(HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(token)), reply));
 
 export const getAddress = (accessToken: string) =>
     request(Effect.succeed(accessToken), Profile, 'https://graph.microsoft.com/v1.0/me').pipe(Effect.map(profile => profile.mail ?? profile.userPrincipalName));

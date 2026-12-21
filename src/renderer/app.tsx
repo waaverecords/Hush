@@ -9,7 +9,7 @@ import { currentMailbox, load, loadEmail, open, openEmail, resizeList, start, us
 
 import.meta.glob('./themes/*.css', { eager: true });
 
-const senderName = (from: string) => from.match(/^"?(.*?)"?\s*</)?.[1] || from;
+const senderName = (from = '') => from.match(/^"?(.*?)"?\s*</)?.[1] || from || '(no sender)';
 
 const formatDate = (date: Date) => date.toLocaleString(undefined, date.toDateString() === new Date().toDateString() ? { timeStyle: 'short' } : { dateStyle: 'medium' });
 
@@ -39,7 +39,7 @@ function App() {
                 {mailbox?.error ? <div className="px-4 py-3"><Problem what="Emails didn't load" error={mailbox.error} /></div>
                     : mailbox?.loading ? <p role="status" className="px-4 py-3 text-muted">Loading emails…</p>
                     : !mailbox?.emails.length && <p className="px-4 py-3 text-muted">No emails yet</p>}
-                {mailbox && !mailbox.loading && mailbox.error?._tag !== 'SignInExpiredError' && (mailbox.error || mailbox.cursor) && <button onClick={() => load(mailbox.address, mailbox.cursor)} className="w-full px-4 py-3 text-left text-muted hover:bg-hover">{mailbox.error ? 'Try again' : 'Load more'}</button>}
+                {mailbox && !mailbox.loading && mailbox.error?._tag !== 'SignInRequiredError' && (mailbox.error || mailbox.cursor) && <button onClick={() => load(mailbox.address, mailbox.cursor)} className="w-full px-4 py-3 text-left text-muted hover:bg-hover">{mailbox.error ? 'Try again' : 'Load more'}</button>}
             </nav>
             <div role="separator" aria-orientation="vertical" aria-label="Resize email list" onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)} onPointerMove={event => event.currentTarget.hasPointerCapture(event.pointerId) && resizeList(event.clientX)} className="z-10 -mr-2 w-2 shrink-0 cursor-col-resize touch-none select-none hover:bg-selected active:bg-selected" />
             <main className="flex min-w-0 flex-col flex-1 overflow-y-auto p-8">

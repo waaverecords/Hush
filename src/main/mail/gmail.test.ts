@@ -1,11 +1,11 @@
 import { Effect } from 'effect';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { httpLayer } from '../http.ts';
-import { connect, getChanges } from './gmail.ts';
+import { createMailProvider, getChanges } from './gmail.ts';
 import * as outlook from './outlook.ts';
 
 const base64 = (text: string) => Buffer.from(text).toString('base64url');
-const gmail = connect(Effect.succeed('token'));
+const gmail = createMailProvider(Effect.succeed('token'));
 const run = <A, E>(effect: Effect.Effect<A, E, any>) => Effect.runPromise(Effect.provide(effect, httpLayer) as Effect.Effect<A, E>);
 const calls: { method: string, path: string, body?: any }[] = [];
 let replies: Record<string, object>, failures: number[];
@@ -147,5 +147,5 @@ test('lists what changed in Outlook, and starts over when the marker is too old'
 
 test('tells an expired sign-in apart', async () => {
     failures = [401];
-    expect((await run(Effect.flip(gmail.getMessage('m1'))))._tag).toBe('SignInExpiredError');
+    expect((await run(Effect.flip(gmail.getMessage('m1'))))._tag).toBe('SignInRequiredError');
 });

@@ -32,7 +32,7 @@ test('parallel requests share one renewal, until the token runs out', () => run(
 
 test('tries again after a failed renewal', () => run(({ accessToken }) => Effect.gen(function* () {
     reply.mockResolvedValueOnce(Response.json({ error: 'invalid_grant', error_description: 'Expired' }, { status: 400 }));
-    expect(yield* Effect.flip(accessToken('a@b.com'))).toMatchObject({ _tag: 'SignInExpiredError', message: 'Expired' });
+    expect(yield* Effect.flip(accessToken('a@b.com'))).toMatchObject({ _tag: 'SignInRequiredError', message: 'Expired' });
     expect(yield* accessToken('a@b.com')).toBe('token 1');
 })));
 

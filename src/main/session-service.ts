@@ -1,8 +1,8 @@
 import { Cache, Context, Effect, Exit, Layer } from 'effect';
-import { type HushError, SignInExpiredError } from '../shared/errors.ts';
+import { type HushError, SignInRequiredError } from '../shared/errors.ts';
 import { AccountService } from './account-service.ts';
 import { providers } from './mail/providers.ts';
-import { requestTokens, type Tokens } from './mail/provider-api.ts';
+import { sendTokenRequest, type Tokens } from './mail/oauth.ts';
 
 export class SessionService extends Context.Service<SessionService, {
     readonly accessToken: (address: string) => Effect.Effect<string, HushError>;
@@ -12,8 +12,8 @@ export class SessionService extends Context.Service<SessionService, {
         const accounts = yield* AccountService;
         const cache = yield* Cache.makeWith(Effect.fn(function* (address: string) {
             const account = (yield* accounts.all).find(account => account.address === address);
-            if (!account) return yield* new SignInExpiredError({ message: 'this mailbox has no saved sign-in' });
-            return yield* requestTokens(providers[account.provider].config(), { grant_type: 'refresh_token', refresh_token: yield* accounts.refreshToken(address) });
+            if (!account) return yield* new SignInRequiredError({ message: 'this mailbox has no saved sign-in' });
+            return yield* sendTokenRequest(providers[account.provider].config(), { grant_type: 'refresh_token', refresh_token: yield* accounts.refreshToken(address) });
         }), {
             capacity: Infinity,
             timeToLive: exit => Exit.isSuccess(exit) ? `${Math.max(0, exit.value.seconds - 60)} seconds` : 0,

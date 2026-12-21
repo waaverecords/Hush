@@ -14,7 +14,7 @@ export class MailService extends Context.Service<MailService, {
         const accounts = yield* AccountService, sessions = yield* SessionService, http = yield* HttpClient.HttpClient;
         const connect = Effect.fn(function* (address: string) {
             const account = (yield* accounts.all).find(account => account.address === address);
-            const mail = account && providers[account.provider].connect?.(sessions.accessToken(address));
+            const mail = account && providers[account.provider].createMailProvider?.(sessions.accessToken(address));
             return mail ?? (yield* new GenericError({ message: 'Hush can only read Gmail for now' }));
         });
         return {

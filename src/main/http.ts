@@ -6,7 +6,7 @@ export const httpLayer = Layer.merge(
     Layer.succeed(HttpClient.TracerPropagationEnabled, false)
 );
 
-export const execute = <A>(
+export const sendRequest = <A>(
     request: HttpClientRequest.HttpClientRequest,
     responseSchema: Schema.Codec<A, any>,
     {

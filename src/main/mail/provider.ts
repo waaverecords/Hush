@@ -1,17 +1,17 @@
-import type { Effect } from 'effect';
-import type { HttpClient } from 'effect/http';
+import type { Effect, Schema } from 'effect';
+import type { HttpClient, HttpClientError } from 'effect/http';
 import type { Message, Page } from '../../shared/contract.ts';
 import type { HushError } from '../../shared/errors.ts';
-import type { OAuthConfig } from './provider-api.ts';
+import type { OAuthConfig } from './oauth.ts';
 
-type Result<A> = Effect.Effect<A, HushError, HttpClient.HttpClient>;
+export type Result<A> = Effect.Effect<A, HushError | HttpClientError.HttpClientError | Schema.SchemaError, HttpClient.HttpClient>;
 
 export interface Provider {
     mx: RegExp;
     config: (address?: string) => OAuthConfig;
     getAddress: (accessToken: string) => Result<string>;
-    getChanges: (accessToken: Effect.Effect<string, HushError>, since?: string) => Result<Changes>;
-    connect?: (accessToken: Effect.Effect<string, HushError>) => MailProvider;
+    getChanges: (accessToken: Effect.Effect<string>, since?: string) => Result<Changes>;
+    createMailProvider?: (accessToken: Effect.Effect<string, HushError>) => MailProvider;
 }
 
 export interface Changes {

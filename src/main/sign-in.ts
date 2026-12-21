@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { Effect } from 'effect';
 import { shell } from 'electron';
 import { GenericError } from '../shared/errors.ts';
-import { type OAuthConfig, requestTokens } from './mail/provider-api.ts';
+import { type OAuthConfig, sendTokenRequest } from './mail/oauth.ts';
 
 const listen = Effect.callback<Server>(resume => {
     const server = createServer().listen(0, 'localhost', () => resume(Effect.succeed(server)));
@@ -36,5 +36,5 @@ export const signIn = (config: OAuthConfig) => Effect.gen(function* () {
             ...config.params
         })}`).catch(() => fail("the browser didn't open"));
     }).pipe(Effect.timeoutOrElse({ duration: '5 minutes', orElse: () => Effect.fail(new GenericError({ message: 'sign-in timed out' })) }));
-    return yield* requestTokens(config, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier });
+    return yield* sendTokenRequest(config, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier });
 }).pipe(Effect.scoped);
