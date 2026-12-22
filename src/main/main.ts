@@ -1,22 +1,24 @@
 import { join } from 'node:path';
 import { Layer, ManagedRuntime } from 'effect';
 import { app, BrowserWindow, shell } from 'electron';
-import { AccountService } from './account-service.ts';
-import { handlers } from './handlers.ts';
+import { AccountService } from './mail/account-service.ts';
+import { ipc } from './ipc.ts';
 import { httpLayer } from './http.ts';
 import { logger } from './log.ts';
-import { MailService } from './mail/mail-service.ts';
-import { SessionService } from './session-service.ts';
+import { MailboxService } from './mail/mailbox-service.ts';
 
 process.loadEnvFile();
 
-const services = MailService.layer.pipe(Layer.provideMerge(SessionService.layer), Layer.provideMerge(Layer.mergeAll(AccountService.layer, httpLayer, logger)));
-const runtime = ManagedRuntime.make(handlers.pipe(Layer.provide(services)));
+const services = MailboxService.layer.pipe(Layer.provideMerge(AccountService.layer), Layer.provideMerge(Layer.mergeAll(httpLayer, logger)));
+const runtime = ManagedRuntime.make(ipc.pipe(Layer.provide(services)));
 
-Promise.all([app.whenReady(), runtime.context()]).then(() => {
+Promise.all([
+    app.whenReady(),
+    runtime.context(),
+]).then(() => {
     const window = new BrowserWindow({
         show: false,
-        icon: join(import.meta.dirname, 'icon/icon.ico'),
+        icon: join(import.meta.dirname, '../../build/icon.ico'),
         titleBarStyle: 'hidden',
         titleBarOverlay: {
             height: 40,

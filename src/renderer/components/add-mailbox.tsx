@@ -2,21 +2,22 @@ import { Effect, Fiber } from 'effect';
 import { useEffect, useState } from 'react';
 import gmail from '../logos/gmail.svg';
 import outlook from '../logos/outlook.svg';
+import type { MailboxProviderId } from '../../main/mail/providers';
 import { hush } from '../hush';
 import { cancelSignIn, showMail, signIn, useStore } from '../store';
 
-const providers: Record<string, { name: string, company: string, logo: string }> = {
+const providers: Record<MailboxProviderId, { name: string, company: string, logo: string }> = {
     gmail: { name: 'Gmail', company: 'Google', logo: gmail },
     outlook: { name: 'Outlook', company: 'Microsoft', logo: outlook }
 };
 
 export function AddMailbox() {
     const [address, setAddress] = useState('');
-    const [detected, setDetected] = useState<{ domain: string, provider: string | null }>();
+    const [detected, setDetected] = useState<{ domain: string, provider: MailboxProviderId | null }>();
     const waiting = useStore(state => state.signingIn), error = useStore(state => state.signInError);
     const domain = address.trim().match(/^[^\s@]+@([^\s@]+\.[^\s@]{2,})$/)?.[1];
     const current = detected?.domain === domain ? detected : undefined, found = current?.provider;
-    const submit = (provider: string) => signIn(provider, domain && address.trim());
+    const submit = (provider: MailboxProviderId) => signIn(provider, domain && address.trim());
 
     useEffect(() => {
         if (!domain) return;
@@ -44,7 +45,7 @@ export function AddMailbox() {
         </div>
         <button disabled={!found} className="w-full rounded-md bg-accent px-4 py-2 text-on-accent disabled:bg-selected disabled:text-muted">Continue{found && ` with ${providers[found].company}`}</button>
         <p role="status" className="my-5 text-muted">{current && !found ? `Hush can't tell who runs email for ${domain}. If it's one of these, choose it:` : 'Or choose your provider:'}</p>
-        {Object.keys(providers).map(id =>
+        {(Object.keys(providers) as MailboxProviderId[]).map(id =>
             <button key={id} type="button" onClick={() => submit(id)} className="mb-2 flex w-full items-center gap-3 rounded-md border border-field px-3 py-2 hover:bg-hover">
                 <span className="grid w-7 place-items-center"><img src={providers[id].logo} alt="" className="h-5" /></span>{providers[id].name}
             </button>

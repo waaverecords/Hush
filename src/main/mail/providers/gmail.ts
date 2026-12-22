@@ -1,9 +1,9 @@
 import { Effect, identity, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
-import type { Summary } from '../../common/contract.ts';
-import { SimpleError } from '../../common/errors.ts';
-import { type OAuthConfig, sendOAuthRequest } from './oauth.ts';
-import type { Folder, Mailbox } from './mailbox-provider.ts';
+import type { Summary } from '../../../common/contract.ts';
+import { SimpleError } from '../../../common/errors.ts';
+import { type OAuthConfig, sendOAuthRequest } from '../oauth.ts';
+import type { Folder, Mailbox } from './index.ts';
 
 export const id = 'gmail';
 export const mx = /\.google(mail)?\.com$/i;
@@ -21,7 +21,7 @@ export const getConfig = (address?: string): OAuthConfig => ({
                 prompt: 'consent',
                 login_hint: address,
             }
-            : { prompt: 'select_account consent' }
+            : { prompt: 'select_account consent' },
     },
 });
 

@@ -1,7 +1,7 @@
 import { Effect, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
-import { type OAuthConfig, sendOAuthRequest } from './oauth.ts';
-import type { Mailbox } from './mailbox-provider.ts';
+import { type OAuthConfig, sendOAuthRequest } from '../oauth.ts';
+import type { Mailbox } from './index.ts';
 
 export const id = 'outlook';
 

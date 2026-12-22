@@ -1,7 +1,11 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Effect, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
+import { shell } from 'electron';
 import { sendRequest } from '../http.ts';
-import { SignInRequiredError } from '../../common/errors.ts';
+import { SignInRequiredError, SimpleError } from '../../common/errors.ts';
 
 export const sendOAuthRequest = <A>(
     request: HttpClientRequest.HttpClientRequest,
@@ -66,4 +70,51 @@ const TokenResponse = Schema.Struct({
     expires_in: Schema.Number
 });
 
-export type Tokens = Effect.Success<ReturnType<typeof sendTokenRequest>>;
+export const authorize = (config: OAuthConfig) => Effect.gen(function* () {
+    const state = randomBytes(32).toString('base64url');
+    const verifier = randomBytes(32).toString('base64url');
+
+    const server = yield* Effect.acquireRelease(openServer, server => Effect.sync(() => server.close()));
+    const redirectUri = `http://localhost:${(server.address() as AddressInfo).port}`;
+
+    const code = yield* Effect.callback<string, SimpleError>(resume => {
+        
+        server.on('request', (request, response) => {
+            const params = new URL(request.url!, redirectUri).searchParams;
+
+            if (params.get('state') !== state)
+                return response.writeHead(404).end();
+
+            response.end('You can close this tab and return to Hush.');
+
+            const code = params.get('code');
+            if (code)
+                resume(Effect.succeed(code));
+            else
+                resume(Effect.fail(new SimpleError({ message: params.get('error_description') ?? params.get('error') ?? 'sign-in failed' })))
+        });
+
+        shell.openExternal(`${config.authUrl}?${new URLSearchParams({
+            client_id: config.clientId,
+            redirect_uri: redirectUri,
+            response_type: 'code',
+            scope: config.scope,
+            state,
+            code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+            code_challenge_method: 'S256',
+            ...config.params
+        })}`).catch(() => resume(Effect.fail(new SimpleError({ message: "the browser didn't open" }))));
+
+    }).pipe(
+        Effect.timeoutOrElse({
+            duration: '5 minutes',
+            orElse: () => Effect.fail(new SimpleError({ message: 'sign-in timed out' })),
+        })
+    );
+
+    return yield* sendTokenRequest(config, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier });
+}).pipe(Effect.scoped);
+
+const openServer = Effect.callback<Server>(resume => {
+    const server = createServer().listen(0, 'localhost', () => resume(Effect.succeed(server)));
+});

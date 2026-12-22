@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 import { create } from 'zustand';
 import type { Account, Message, Page, Summary } from '../common/contract';
 import type { PublicError } from '../common/errors';
+import type { MailboxProviderId } from '../main/mail/providers';
 import { hush } from './hush';
 
 export type Email = Summary & Partial<Message> & { error?: PublicError };
@@ -21,7 +22,7 @@ interface State {
     address?: string;
     view: 'mail' | 'add';
     listWidth: number;
-    signingIn?: string;
+    signingIn?: MailboxProviderId;
     signInError?: PublicError;
 }
 
@@ -38,14 +39,14 @@ function update(address: string, change: (mailbox: Mailbox) => Partial<Mailbox>)
     set(({ mailboxes }) => ({ mailboxes: mailboxes.map(mailbox => mailbox.address === address ? { ...mailbox, ...change(mailbox) } : mailbox) }));
 }
 
-export const start = Effect.map(hush.accounts(), accounts => {
+export const start = Effect.map(hush.getAccounts(), accounts => {
     set({ mailboxes: accounts.map(toMailbox), address: accounts[0]?.address });
     accounts.forEach(({ address }) => load(address));
 });
 
 export function load(address: string, cursor?: string) {
     update(address, () => ({ loading: true, error: undefined }));
-    Effect.runFork(Effect.match(hush.messages({ address, cursor }), {
+    Effect.runFork(Effect.match(hush.getMessages({ address, cursor }), {
         onSuccess: (page: Page) => update(address, ({ emails, openId }) => ({
             loading: false,
             emails: cursor ? [...emails, ...page.messages] : page.messages,
@@ -59,7 +60,7 @@ export function load(address: string, cursor?: string) {
 export function loadEmail(address: string, id: string) {
     const change = (fields: Partial<Email>) => update(address, ({ emails }) => ({ emails: emails.map(email => email.id === id ? { ...email, ...fields } : email) }));
     change({ error: undefined });
-    Effect.runFork(Effect.match(hush.message({ address, id }), { onSuccess: change, onFailure: error => change({ error }) }));
+    Effect.runFork(Effect.match(hush.getMessage({ address, id }), { onSuccess: change, onFailure: error => change({ error }) }));
 }
 
 export function open(address: string, openId: string) {
@@ -75,9 +76,9 @@ export function select(address: string) {
 export const showMail = () => set({ view: 'mail' });
 export const showAdd = () => set({ view: 'add', signInError: undefined });
 
-export function signIn(provider: string, typed?: string) {
+export function signIn(provider: MailboxProviderId, typed?: string) {
     set({ view: 'add', signingIn: provider, signInError: undefined });
-    Effect.runFork(Effect.match(hush.add({ provider, typed }), {
+    Effect.runFork(Effect.match(hush.add({ provider, address: typed }), {
         onSuccess: account => {
             set({ signingIn: undefined });
             if (!account) return;

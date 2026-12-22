@@ -1,6 +1,7 @@
 import { type Effect, Schema } from 'effect';
 import { PublicError } from './errors.ts';
-import { Account } from '../main/account-service.ts';
+import { Account } from '../main/mail/account-service.ts';
+import { MailboxProviderId } from '../main/mail/providers/index.ts';
 
 export const Summary = Schema.Struct({
     id: Schema.String,
@@ -27,11 +28,14 @@ const call = <Payload extends Schema.Top, Success extends Schema.Top>(payload: P
     ({ payload, exit: Schema.toCodecJson(Schema.Exit(success, PublicError, Schema.Defect())), success });
 
 export const contract = {
-    accounts: call(Schema.Void, Schema.Array(Account)),
-    messages: call(Schema.Struct({ address: Schema.String, cursor: Schema.optional(Schema.String) }), Page),
-    message: call(Schema.Struct({ address: Schema.String, id: Schema.String }), Message),
-    detect: call(Schema.String, Schema.NullOr(Schema.String)),
-    add: call(Schema.Struct({ provider: Schema.String, typed: Schema.optional(Schema.String) }), Schema.NullOr(Account)),
+    getAccounts: call(Schema.Void, Schema.Array(Account)),
+    getMessages: call(Schema.Struct({ address: Schema.String, cursor: Schema.optional(Schema.String) }), Page),
+    getMessage: call(Schema.Struct({ address: Schema.String, id: Schema.String }), Message),
+    // TODO: review nomenclature
+    detect: call(Schema.String, Schema.NullOr(MailboxProviderId)),
+    // TODO: review nomenclature
+    add: call(Schema.Struct({ provider: MailboxProviderId, address: Schema.optional(Schema.String) }), Schema.NullOr(Account)),
+    // TODO: review nomenclature
     cancel: call(Schema.Void, Schema.Void)
 };
 
