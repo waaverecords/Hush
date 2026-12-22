@@ -7,7 +7,7 @@
     ],
     "rules": {
         "no-unused-expressions": [
-            "warn",
+            "error",
             { "allowTernary": true }
         ]
     },

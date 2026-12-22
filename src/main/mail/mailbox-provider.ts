@@ -1,16 +1,20 @@
-import type { Effect, Schema } from 'effect';
-import type { HttpClient, HttpClientError } from 'effect/http';
-import type { Message, Page } from '../../shared/contract.ts';
-import type { HushError } from '../../shared/errors.ts';
+import { type Effect, Schema } from 'effect';
+import type { HttpClient } from 'effect/http';
+import type { Message, Page } from '../../common/contract.ts';
+import type { MainError } from '../../common/errors.ts';
 import type { OAuthConfig } from './oauth.ts';
 
-export type Result<A> = Effect.Effect<A, HushError | HttpClientError.HttpClientError | Schema.SchemaError, HttpClient.HttpClient>;
+export type Result<A> = Effect.Effect<A, MainError, HttpClient.HttpClient>;
 
-export interface Provider {
+export const MailboxProviderId = Schema.Literals(['gmail', 'outlook']);
+export type MailboxProviderId = typeof MailboxProviderId.Type;
+
+export interface MailboxProvider {
+    id: MailboxProviderId;
     mx: RegExp;
-    config: (address?: string) => OAuthConfig;
+    getConfig: (address?: string) => OAuthConfig;
     getAddress: (accessToken: string) => Result<string>;
-    getMailbox?: (accessToken: string) => Mailbox;
+    getMailbox: (accessToken: string) => Mailbox;
 }
 
 export interface Mailbox {

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { Layer, ManagedRuntime } from 'effect';
 import { app, BrowserWindow, shell } from 'electron';
-import { accountsFile } from './accounts-file.ts';
+import { AccountService } from './account-service.ts';
 import { handlers } from './handlers.ts';
 import { httpLayer } from './http.ts';
 import { logger } from './log.ts';
@@ -10,7 +10,7 @@ import { SessionService } from './session-service.ts';
 
 process.loadEnvFile();
 
-const services = MailService.layer.pipe(Layer.provideMerge(SessionService.layer), Layer.provideMerge(Layer.mergeAll(accountsFile, httpLayer, logger)));
+const services = MailService.layer.pipe(Layer.provideMerge(SessionService.layer), Layer.provideMerge(Layer.mergeAll(AccountService.layer, httpLayer, logger)));
 const runtime = ManagedRuntime.make(handlers.pipe(Layer.provide(services)));
 
 Promise.all([app.whenReady(), runtime.context()]).then(() => {

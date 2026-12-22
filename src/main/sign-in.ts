@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Effect } from 'effect';
 import { shell } from 'electron';
-import { GenericError } from '../shared/errors.ts';
+import { SimpleError } from '../common/errors.ts';
 import { type OAuthConfig, sendTokenRequest } from './mail/oauth.ts';
 
 const listen = Effect.callback<Server>(resume => {
@@ -15,8 +15,8 @@ export const signIn = (config: OAuthConfig) => Effect.gen(function* () {
     const verifier = randomBytes(32).toString('base64url');
     const server = yield* Effect.acquireRelease(listen, server => Effect.sync(() => server.close()));
     const redirectUri = `http://localhost:${(server.address() as AddressInfo).port}`;
-    const code = yield* Effect.callback<string, GenericError>(resume => {
-        const fail = (message: string) => resume(Effect.fail(new GenericError({ message })));
+    const code = yield* Effect.callback<string, SimpleError>(resume => {
+        const fail = (message: string) => resume(Effect.fail(new SimpleError({ message })));
         server.on('request', (request, response) => {
             const params = new URL(request.url!, redirectUri).searchParams;
             if (params.get('state') !== state) return response.writeHead(404).end();
@@ -35,6 +35,6 @@ export const signIn = (config: OAuthConfig) => Effect.gen(function* () {
             code_challenge_method: 'S256',
             ...config.params
         })}`).catch(() => fail("the browser didn't open"));
-    }).pipe(Effect.timeoutOrElse({ duration: '5 minutes', orElse: () => Effect.fail(new GenericError({ message: 'sign-in timed out' })) }));
+    }).pipe(Effect.timeoutOrElse({ duration: '5 minutes', orElse: () => Effect.fail(new SimpleError({ message: 'sign-in timed out' })) }));
     return yield* sendTokenRequest(config, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier });
 }).pipe(Effect.scoped);

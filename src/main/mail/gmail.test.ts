@@ -138,13 +138,13 @@ test('lists what changed in Outlook, and starts over when the marker is too old'
     replies[`GET ${start}`] = { value: [{ id: 'm0' }], '@odata.deltaLink': marker };
     replies['GET /marker'] = { value: [{ id: 'm1', isRead: true }], '@odata.nextLink': next };
     replies['GET /next'] = { value: [{ id: 'm2', '@removed': { reason: 'deleted' } }], '@odata.deltaLink': marker };
-    expect(await run(outlook.getChanges(token))).toEqual({ marker });
-    expect(await run(outlook.getChanges(token, marker))).toEqual({ ids: ['m1', 'm2'], marker });
+    expect(await run(outlook.getMailbox(token).getChanges())).toEqual({ marker });
+    expect(await run(outlook.getMailbox(token).getChanges(marker))).toEqual({ ids: ['m1', 'm2'], marker });
     failures = [410];
-    expect(await run(outlook.getChanges(token, marker))).toEqual({ marker });
+    expect(await run(outlook.getMailbox(token).getChanges(marker))).toEqual({ marker });
 });
 
 test('tells an expired sign-in apart', async () => {
     failures = [401];
-    expect((await run(Effect.flip(gmail.getMessage('m1'))))._tag).toBe('SignInRequiredError');
+    expect((await run(Effect.flip(gmail.getMessage('m1'))))._tag).toBe('hush/SignInRequiredError');
 });

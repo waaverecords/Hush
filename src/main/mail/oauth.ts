@@ -1,7 +1,7 @@
 import { Effect, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { sendRequest } from '../http.ts';
-import { SignInRequiredError } from '../../shared/errors.ts';
+import { SignInRequiredError } from '../../common/errors.ts';
 
 export const sendOAuthRequest = <A>(
     request: HttpClientRequest.HttpClientRequest,
@@ -48,7 +48,7 @@ export const sendTokenRequest = (
     ).pipe(Effect.map(response => ({
         accessToken: response.access_token,
         refreshToken: response.refresh_token ?? body.refresh_token,
-        seconds: response.expires_in,
+        expiresIn: response.expires_in,
     })));
 
 export interface OAuthConfig {

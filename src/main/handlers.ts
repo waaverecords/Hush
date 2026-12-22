@@ -1,19 +1,21 @@
 import { resolveMx } from 'node:dns/promises';
 import { Effect, Exit, Fiber, FiberHandle, Layer, Schema } from 'effect';
 import { ipcMain } from 'electron';
-import { type Account, contract, type Hush, type ProviderId } from '../shared/contract.ts';
-import { GenericError, type HushError } from '../shared/errors.ts';
-import { AccountService } from './account-service.ts';
+import { contract, type Hush } from '../common/contract.ts';
+import { PublicError, SimpleError, type MainError } from '../common/errors.ts';
+import { type Account, AccountService } from './account-service.ts';
 import { MailService } from './mail/mail-service.ts';
-import { providers } from './mail/providers.ts';
+import { getProvider, providers } from './mail/mailbox-providers.ts';
 import { SessionService } from './session-service.ts';
 import { signIn } from './sign-in.ts';
 
-const addAccount = Effect.fn(function* (provider: ProviderId, typed?: string) {
-    const { config, getAddress } = providers[provider];
-    if (!config().clientId) return yield* new GenericError({ message: `the ${provider} client ID is missing from .env` });
+const addAccount = Effect.fn(function* (provider: string, typed?: string) {
+    const mailbox = getProvider(provider);
+    if (!mailbox) return yield* new SimpleError({ message: `${provider} is not a supported provider` });
+    const { id, getConfig: config, getAddress } = mailbox;
+    if (!config().clientId) return yield* new SimpleError({ message: `the ${provider} client ID is missing from .env` });
     const tokens = yield* signIn(config(typed));
-    const account = { address: yield* getAddress(tokens.accessToken), provider };
+    const account: Account = { address: yield* getAddress(tokens.accessToken), provider: id };
     yield* (yield* AccountService).save(account, tokens.refreshToken);
     yield* (yield* SessionService).start(account.address, tokens);
     return account;
@@ -22,15 +24,15 @@ const addAccount = Effect.fn(function* (provider: ProviderId, typed?: string) {
 export const handlers = Layer.effectDiscard(Effect.gen(function* () {
     const accounts = yield* AccountService, mail = yield* MailService;
     const context = yield* Effect.context<Effect.Services<ReturnType<typeof addAccount>>>();
-    const attempt = yield* FiberHandle.make<Account, HushError>();
+    const attempt = yield* FiberHandle.make<Account, MainError>();
 
-    const hush: Hush = {
-        accounts: () => accounts.all,
+    const hush: Hush<MainError> = {
+        accounts: () => accounts.getAll,
         messages: ({ address, cursor }) => mail.page(address, cursor),
         message: ({ address, id }) => mail.message(address, id),
 
         detect: domain => Effect.promise(() => resolveMx(domain).catch(() => [])).pipe(Effect.map(records =>
-            (Object.keys(providers) as ProviderId[]).find(id => records.some(record => providers[id].mx.test(record.exchange))) ?? null)),
+            providers.find(({ mx }) => records.some(record => mx.test(record.exchange)))?.id ?? null)),
 
         add: ({ provider, typed }) => FiberHandle.run(attempt, Effect.provideContext(addAccount(provider, typed), context)).pipe(
             Effect.flatMap(Fiber.await),
@@ -43,9 +45,10 @@ export const handlers = Layer.effectDiscard(Effect.gen(function* () {
     for (const name of Object.keys(contract) as (keyof Hush)[]) {
         const { payload, exit } = contract[name] as { payload: Schema.Codec<any>, exit: Schema.Codec<any> };
         ipcMain.handle(name, (_, input) => run(Schema.decodeUnknownEffect(payload)(input).pipe(
-            Effect.mapError(() => new GenericError({ message: 'the request is invalid' })),
-            Effect.flatMap(hush[name] as (payload: unknown) => Effect.Effect<unknown, HushError>),
+            Effect.mapError(() => new SimpleError({ message: 'the request is invalid' })),
+            Effect.flatMap(hush[name] as (payload: unknown) => Effect.Effect<unknown, MainError>),
             Effect.tapCause(cause => Effect.logError(name, cause)),
+            Effect.mapError(error => Schema.is(PublicError)(error) ? error : new SimpleError({ message: error.message })),
             Effect.exit,
             Effect.flatMap(Schema.encodeEffect(exit))
         )));

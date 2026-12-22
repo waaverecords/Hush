@@ -1,27 +1,38 @@
 import { Cache, Context, Effect, Exit, Layer } from 'effect';
-import { type HushError, SignInRequiredError } from '../shared/errors.ts';
+import { type MainError, SignInRequiredError } from '../common/errors.ts';
 import { AccountService } from './account-service.ts';
-import { providers } from './mail/providers.ts';
+import { getProvider } from './mail/mailbox-providers.ts';
 import { sendTokenRequest, type Tokens } from './mail/oauth.ts';
 
 export class SessionService extends Context.Service<SessionService, {
-    readonly accessToken: (address: string) => Effect.Effect<string, HushError>;
-    readonly start: (address: string, tokens: Tokens) => Effect.Effect<void>;
+    readonly getAccessToken: (address: string) => Effect.Effect<string, MainError>;
+    readonly start: (address: string, tokens: Tokens) => Effect.Effect<void>; // TODO: rename Tokens
 }>()('hush/SessionService') {
+
     static readonly layer = Layer.effect(SessionService, Effect.gen(function* () {
-        const accounts = yield* AccountService;
-        const cache = yield* Cache.makeWith(Effect.fn(function* (address: string) {
-            const account = (yield* accounts.all).find(account => account.address === address);
-            if (!account) return yield* new SignInRequiredError({ message: 'this mailbox has no saved sign-in' });
-            return yield* sendTokenRequest(providers[account.provider].config(), { grant_type: 'refresh_token', refresh_token: yield* accounts.refreshToken(address) });
-        }), {
-            capacity: Infinity,
-            timeToLive: exit => Exit.isSuccess(exit) ? `${Math.max(0, exit.value.seconds - 60)} seconds` : 0,
-            requireServicesAt: 'construction'
-        });
+        const accountService = yield* AccountService;
+        const cache = yield* Cache.makeWith(
+            Effect.fn(function* (address: string) {
+                const account = (yield* accountService.getAll).find(account => account.address === address);
+                if (!account) return yield* new SignInRequiredError({ message: `failed to find account for address ${address}` });
+                const provider = getProvider(account.provider)!;
+                return yield* sendTokenRequest(
+                    provider.getConfig(),
+                    {
+                        grant_type: 'refresh_token',
+                        refresh_token: yield* accountService.getRefreshToken(address)
+                    }
+                );
+            }),
+            {
+                capacity: Infinity,
+                timeToLive: exit => Exit.isSuccess(exit) ? `${Math.max(0, exit.value.expiresIn - 60)} seconds` : 0,
+                requireServicesAt: 'construction',
+            }
+        );
         return {
-            accessToken: address => Effect.map(Cache.get(cache, address), tokens => tokens.accessToken),
+            getAccessToken: address => Effect.map(Cache.get(cache, address), tokens => tokens.accessToken),
             start: (address, tokens) => Cache.set(cache, address, tokens)
-        };
+        } satisfies typeof SessionService.Service;
     }));
 }

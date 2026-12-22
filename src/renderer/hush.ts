@@ -1,6 +1,6 @@
 import { Effect, Schema } from 'effect';
-import { contract, type Hush } from '../shared/contract';
-import { GenericError } from '../shared/errors';
+import { contract, type Hush } from '../common/contract';
+import { SimpleError } from '../common/errors';
 
 declare const invoke: (name: string, payload: unknown) => Promise<unknown>;
 
@@ -8,6 +8,6 @@ export const hush = Object.fromEntries(Object.entries(contract).map(([name, { ex
     Effect.promise(() => invoke(name, payload)).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(exit as Schema.Codec<any>)),
         Effect.flatten,
-        Effect.catchDefect(() => Effect.fail(new GenericError({ message: 'something went wrong in Hush. Its log file has the details' })))
+        Effect.catchDefect(() => Effect.fail(new SimpleError({ message: 'something went wrong in Hush. Its log file has the details' })))
     )
 ])) as unknown as Hush;

@@ -1,13 +1,14 @@
 import { Effect, identity, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
-import type { Summary } from '../../shared/contract.ts';
-import { GenericError } from '../../shared/errors.ts';
+import type { Summary } from '../../common/contract.ts';
+import { SimpleError } from '../../common/errors.ts';
 import { type OAuthConfig, sendOAuthRequest } from './oauth.ts';
-import type { Folder, Mailbox } from './provider.ts';
+import type { Folder, Mailbox } from './mailbox-provider.ts';
 
+export const id = 'gmail';
 export const mx = /\.google(mail)?\.com$/i;
 
-export const config = (address?: string): OAuthConfig => ({
+export const getConfig = (address?: string): OAuthConfig => ({
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
     scope: 'https://www.googleapis.com/auth/gmail.modify',
@@ -72,7 +73,7 @@ export const getMailbox = (accessToken: string): Mailbox => {
         ({ drafts = [] }) => {
             const draft = drafts.find(draft => draft.message.id === messageId);
             if (draft) return Effect.succeed(draft.id);
-            return Effect.fail(new GenericError({ message: `Draft for message ${messageId} not found` }));
+            return Effect.fail(new SimpleError({ message: `Draft for message ${messageId} not found` }));
         }
     );
 

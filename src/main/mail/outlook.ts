@@ -1,12 +1,13 @@
 import { Effect, Schema } from 'effect';
-import { type HttpClient, HttpClientRequest } from 'effect/http';
-import type { HushError } from '../../shared/errors.ts';
+import { HttpClientRequest } from 'effect/http';
 import { type OAuthConfig, sendOAuthRequest } from './oauth.ts';
-import type { Changes } from './provider.ts';
+import type { Mailbox } from './mailbox-provider.ts';
+
+export const id = 'outlook';
 
 export const mx = /\.(outlook\.com|mx\.microsoft)$/i;
 
-export const config = (address?: string): OAuthConfig => ({
+export const getConfig = (address?: string): OAuthConfig => ({
     authUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
     scope: 'offline_access User.Read Mail.ReadWrite Mail.Send',
@@ -20,19 +21,33 @@ const request = <A>(accessToken: string, reply: Schema.Codec<A, any>, url: strin
 export const getAddress = (accessToken: string) =>
     request(accessToken, Profile, 'https://graph.microsoft.com/v1.0/me').pipe(Effect.map(profile => profile.mail ?? profile.userPrincipalName));
 
-export const getChanges = (accessToken: string, since?: string): Effect.Effect<Changes, HushError, HttpClient.HttpClient> => Effect.gen(function* () {
-    const ids = new Set<string>();
-    let link = since ?? `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?${new URLSearchParams({
-        $select: 'isRead',
-        $filter: `receivedDateTime ge ${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()}`
-    })}`;
-    while (true) {
-        const page: typeof Delta.Type = yield* request(accessToken, Delta, link);
-        for (const { id } of page.value) ids.add(id);
-        if ('@odata.deltaLink' in page) return { ...since && { ids: [...ids] }, marker: page['@odata.deltaLink'] };
-        link = page['@odata.nextLink'];
-    }
-}).pipe(Effect.catchIf(error => !!since && error._tag === 'GenericError' && [400, 404, 410].includes(error.status!), () => getChanges(accessToken)));
+export const getMailbox = (accessToken: string): Mailbox => {
+    const mailbox: Mailbox = {
+        getChanges: since => Effect.gen(function* () {
+            const ids = new Set<string>();
+            let link = since ?? `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?${new URLSearchParams({
+                $select: 'isRead',
+                $filter: `receivedDateTime ge ${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()}`
+            })}`;
+            while (true) {
+                const page: typeof Delta.Type = yield* request(accessToken, Delta, link);
+                for (const { id } of page.value) ids.add(id);
+                if ('@odata.deltaLink' in page) return { ...since && { ids: [...ids] }, marker: page['@odata.deltaLink'] };
+                link = page['@odata.nextLink'];
+            }
+        }).pipe(Effect.catchIf(
+            error => !!since && error._tag === 'HttpClientError' && [400, 404, 410].includes(error.response?.status ?? 0),
+            () => mailbox.getChanges()
+        )),
+        get getFolders(): Mailbox['getFolders'] { throw 'Not implemented'; },
+        getMessages: () => { throw 'Not implemented'; },
+        getMessage: () => { throw 'Not implemented'; },
+        updateMessage: () => { throw 'Not implemented'; },
+        saveDraft: () => { throw 'Not implemented'; },
+        sendDraft: () => { throw 'Not implemented'; }
+    };
+    return mailbox;
+};
 
 const Emails = Schema.Array(Schema.Struct({ id: Schema.String }));
 const Delta = Schema.Union([Schema.Struct({ value: Emails, '@odata.deltaLink': Schema.String }), Schema.Struct({ value: Emails, '@odata.nextLink': Schema.String })]);

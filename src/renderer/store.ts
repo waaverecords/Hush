@@ -1,10 +1,10 @@
 import { Effect } from 'effect';
 import { create } from 'zustand';
-import type { Account, Message, Page, ProviderId, Summary } from '../shared/contract';
-import type { HushError } from '../shared/errors';
+import type { Account, Message, Page, Summary } from '../common/contract';
+import type { PublicError } from '../common/errors';
 import { hush } from './hush';
 
-export type Email = Summary & Partial<Message> & { error?: HushError };
+export type Email = Summary & Partial<Message> & { error?: PublicError };
 
 export interface Mailbox extends Account {
     name: string;
@@ -13,7 +13,7 @@ export interface Mailbox extends Account {
     openId?: string;
     cursor?: string;
     loading?: boolean;
-    error?: HushError;
+    error?: PublicError;
 }
 
 interface State {
@@ -21,8 +21,8 @@ interface State {
     address?: string;
     view: 'mail' | 'add';
     listWidth: number;
-    signingIn?: ProviderId;
-    signInError?: HushError;
+    signingIn?: string;
+    signInError?: PublicError;
 }
 
 export const useStore = create<State>(() => ({ mailboxes: [], view: 'mail', listWidth: Number(localStorage.listWidth) || 288 }));
@@ -75,7 +75,7 @@ export function select(address: string) {
 export const showMail = () => set({ view: 'mail' });
 export const showAdd = () => set({ view: 'add', signInError: undefined });
 
-export function signIn(provider: ProviderId, typed?: string) {
+export function signIn(provider: string, typed?: string) {
     set({ view: 'add', signingIn: provider, signInError: undefined });
     Effect.runFork(Effect.match(hush.add({ provider, typed }), {
         onSuccess: account => {
