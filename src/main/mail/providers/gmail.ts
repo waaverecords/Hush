@@ -1,9 +1,8 @@
 import { Effect, identity, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
-import type { Summary } from '../../../common/contract.ts';
 import { SimpleError } from '../../../common/errors.ts';
 import { type OAuthConfig, sendOAuthRequest } from '../oauth.ts';
-import type { Folder, Mailbox } from './index.ts';
+import type { Folder, Mailbox, Summary } from './index.ts';
 
 export const id = 'gmail';
 export const mx = /\.google(mail)?\.com$/i;

@@ -1,9 +1,8 @@
 import { Context, Effect, Layer } from 'effect';
 import { HttpClient } from 'effect/http';
-import type { Message, Page } from '../../common/contract.ts';
 import { SimpleError, type MainError } from '../../common/errors.ts';
 import { AccountService } from './account-service.ts';
-import { getProvider } from './providers/index.ts';
+import { getProvider, type Message, type Page } from './providers/index.ts';
 
 export class MailboxService extends Context.Service<MailboxService, {
     readonly getMessages: (address: string, cursor?: string) => Effect.Effect<Page, MainError>;

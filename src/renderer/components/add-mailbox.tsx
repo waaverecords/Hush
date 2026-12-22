@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import gmail from '../logos/gmail.svg';
 import outlook from '../logos/outlook.svg';
 import type { MailboxProviderId } from '../../main/mail/providers';
-import { hush } from '../hush';
+import { api } from '../hush';
 import { cancelSignIn, showMail, signIn, useStore } from '../store';
 
 const providers: Record<MailboxProviderId, { name: string, company: string, logo: string }> = {
@@ -21,7 +21,7 @@ export function AddMailbox() {
 
     useEffect(() => {
         if (!domain) return;
-        const fiber = Effect.runFork(hush.detect(domain).pipe(Effect.delay('300 millis'), Effect.match({
+        const fiber = Effect.runFork(api.detect(domain).pipe(Effect.delay('300 millis'), Effect.match({
             onSuccess: provider => setDetected({ domain, provider }),
             onFailure: () => setDetected({ domain, provider: null })
         })));
