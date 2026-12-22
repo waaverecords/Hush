@@ -22,6 +22,9 @@ export const sendOAuthRequest = <A>(
                 Effect.orElseSucceed((): typeof ResponseError.Type => ({ error: error.message }))
             );
 
+            // TODO: **API 401** means the cached access token is bad.
+            // Throw it away, get a new one and retry once.
+            // If the refresh then fails with `invalid_grant`, step 1 raises `SignInRequiredError` anyway.
             if (response.status === 401 || _error === 'invalid_grant')
                 return yield* new SignInRequiredError({
                     message: errorDescription || (typeof _error === 'string' ? _error : _error.message)
@@ -115,6 +118,8 @@ export const authorize = (config: OAuthConfig) => Effect.gen(function* () {
     return yield* sendTokenRequest(config, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier });
 }).pipe(Effect.scoped);
 
+// TODO: Sign-in can hang if the local server fails to start.
+// `openServer` has no `'error'` listener, and the 5-minute timeout only covers waiting for the browser callback.
 const openServer = Effect.callback<Server>(resume => {
     const server = createServer().listen(0, 'localhost', () => resume(Effect.succeed(server)));
 });

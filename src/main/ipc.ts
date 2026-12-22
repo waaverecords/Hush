@@ -38,7 +38,6 @@ export const ipc = Layer.effectDiscard(Effect.gen(function* () {
     for (const functionName of Object.keys(contract) as (keyof Hush)[]) {
         const { payload, exit } = contract[functionName] as { payload: Schema.Codec<any>, exit: Schema.Codec<any> };
         ipcMain.handle(functionName, (_, input) => run(Schema.decodeUnknownEffect(payload)(input).pipe(
-            Effect.mapError(() => new SimpleError({ message: 'invalid request' })),
             Effect.flatMap(hush[functionName] as (payload: unknown) => Effect.Effect<unknown, MainError>),
             Effect.tapCause(cause => Effect.logError(functionName, cause)),
             Effect.mapError(error => Schema.is(PublicError)(error) ? error : new SimpleError({ message: error.message })),
