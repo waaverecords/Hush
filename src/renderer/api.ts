@@ -9,6 +9,6 @@ export const api = new Proxy({}, { get: (_, name: string) => (payload: unknown) 
     Effect.promise(() => invoke(name, payload)).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(exit)),
         Effect.flatten,
-        Effect.catchDefect(() => Effect.fail(new SimpleError({ message: 'something went wrong in Hush. Its log file has the details' })))
+        Effect.catchDefect(() => Effect.fail(new SimpleError({ message: 'something went wrong in Hush' })))
     )
 }) as Api;

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { Account } from '../main/mail/account-service';
 import type { PublicError } from '../common/errors';
 import type { MailboxProviderId, Message, Page, Summary } from '../main/mail/providers';
-import { api } from './hush';
+import { api } from './api';
 
 export type Email = Summary & Partial<Message> & { error?: PublicError };
 
