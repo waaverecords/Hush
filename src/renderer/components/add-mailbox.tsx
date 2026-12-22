@@ -40,9 +40,8 @@ export function AddMailbox() {
     return <form className="max-w-sm" onSubmit={event => { event.preventDefault(); if (found) submit(found); }}>
         <h1 className="mb-4 text-xl font-semibold">Add a mailbox</h1>
         {error && <p role="alert" className="mb-4 font-semibold">Sign-in didn't finish, so nothing was added: {error.message}</p>}
-        <TextField label="Email address" type="email" autoFocus value={address} onValueChange={setAddress} placeholder="you@example.com">
-            {found && <img src={providers[found].logo} alt="" className="absolute top-1/2 right-3 h-5 -translate-y-1/2" />}
-        </TextField>
+        <TextField label="Email address" type="email" autoFocus value={address} onValueChange={setAddress} placeholder="you@example.com"
+            trailing={found && <img src={providers[found].logo} alt="" className="absolute top-1/2 right-3 h-5 -translate-y-1/2" />} />
         <Button type="submit" variant="primary" disabled={!found} className="w-full">Continue{found && ` with ${providers[found].company}`}</Button>
         <p role="status" className="my-5 text-muted">{current && !found ? `Hush can't tell who runs email for ${domain}. If it's one of these, choose it:` : 'Or choose your provider:'}</p>
         {(Object.keys(providers) as MailboxProviderId[]).map(id =>

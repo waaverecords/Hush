@@ -3,6 +3,8 @@
         "jsx": "react-jsx",
         "noEmit": true,
         "allowImportingTsExtensions": true,
+        "allowJs": true,
         "types": ["vite/client"]
-    }
+    },
+    "include": ["src", "*.ts", "*.js"]
 }

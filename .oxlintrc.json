@@ -11,5 +11,14 @@
             { "allowTernary": true }
         ]
     },
+    "jsPlugins": [
+        "./oxlint-plugin.js"
+    ],
+    "overrides": [
+        {
+            "files": ["src/renderer/**/*.tsx"],
+            "rules": { "hush/jsx-props": "error" }
+        }
+    ],
     "ignorePatterns": ["dist"]
 }

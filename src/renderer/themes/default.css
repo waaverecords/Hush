@@ -8,4 +8,10 @@
     --muted: light-dark(#737373, #a3a3a3);
     --accent: light-dark(#171717, #f5f5f5);
     --on-accent: light-dark(#ffffff, #171717);
+    --avatar-blue: #2f6fde;
+    --avatar-red: #c2482d;
+    --avatar-green: #24805a;
+    --avatar-purple: #8a4fbf;
+    --avatar-amber: #a06a08;
+    --on-avatar: #ffffff;
 }

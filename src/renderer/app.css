@@ -15,4 +15,10 @@
     --color-muted: var(--muted);
     --color-accent: var(--accent);
     --color-on-accent: var(--on-accent);
+    --color-avatar-blue: var(--avatar-blue);
+    --color-avatar-red: var(--avatar-red);
+    --color-avatar-green: var(--avatar-green);
+    --color-avatar-purple: var(--avatar-purple);
+    --color-avatar-amber: var(--avatar-amber);
+    --color-on-avatar: var(--on-avatar);
 }

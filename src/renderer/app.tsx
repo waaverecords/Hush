@@ -22,8 +22,9 @@ function App() {
     }, [address, id, needsLoading]);
 
     return <div className="flex h-screen flex-col">
-        <header className="flex h-12 shrink-0 items-center pr-36 pl-2 [app-region:drag]">
-            <Switcher />
+        <header className="flex h-12 shrink-0 items-center [app-region:drag]">
+            <div style={{ width: listWidth }} className="flex max-w-[calc(100%-20rem)] shrink-0 px-2"><Switcher /></div>
+            {view === 'mail' && email && <h1 className="min-w-0 flex-1 truncate pr-36 pl-8 text-lg font-semibold">{email.subject || '(no subject)'}</h1>}
         </header>
         <div className="flex min-h-0 flex-1">
             <nav style={{ width: listWidth }} className="max-w-[calc(100%-20rem)] shrink-0 overflow-y-auto border-r border-line">

@@ -4,12 +4,13 @@ import type { Account } from '../main/mail/account-service';
 import type { PublicError } from '../common/errors';
 import type { MailboxProviderId, Message, Page, Summary } from '../main/mail/providers';
 import { api } from './api';
+import type { AvatarColor } from './ui/avatar';
 
 export type Email = Summary & Partial<Message> & { error?: PublicError };
 
 export interface Mailbox extends Account {
     name: string;
-    color: string;
+    color: AvatarColor;
     emails: readonly Email[];
     openId?: string;
     cursor?: string;
@@ -32,7 +33,7 @@ const { getState: get, setState: set } = useStore;
 export const currentMailbox = ({ mailboxes, address }: State) => mailboxes.find(mailbox => mailbox.address === address);
 export const openEmail = (mailbox?: Mailbox) => mailbox?.emails.find(email => email.id === mailbox.openId);
 
-const colors = ['#2f6fde', '#c2482d', '#24805a', '#8a4fbf', '#a06a08'];
+const colors: AvatarColor[] = ['blue', 'red', 'green', 'purple', 'amber'];
 const toMailbox = (account: Account, index: number): Mailbox => ({ ...account, name: account.address, color: colors[index % colors.length], emails: [] });
 
 function update(address: string, change: (mailbox: Mailbox) => Partial<Mailbox>) {
