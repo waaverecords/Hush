@@ -1,10 +1,11 @@
 import { Effect } from 'effect';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AddMailbox } from './components/add-mailbox';
 import { EmailView } from './components/email-view';
 import { Problem } from './components/problem';
 import { Switcher } from './components/switcher';
+import { useSettingLayoutEffect } from './settings';
 import { currentMailbox, load, loadEmail, open, openEmail, resizeList, start, useStore } from './store';
 
 import.meta.glob('./themes/*.css', { eager: true });
@@ -16,6 +17,10 @@ const formatDate = (date: Date) => date.toLocaleString(undefined, date.toDateStr
 function App() {
     const mailbox = useStore(currentMailbox), view = useStore(state => state.view), listWidth = useStore(state => state.listWidth);
     const email = openEmail(mailbox), address = mailbox?.address, id = email?.id, needsLoading = !!email && !email.html;
+
+    useSettingLayoutEffect('appearance.colorMode.colorMode', colorMode => {
+         document.documentElement.dataset.colorMode = colorMode;
+    });
 
     useEffect(() => {
         if (address && id && needsLoading) loadEmail(address, id);

@@ -4,6 +4,14 @@
     color-scheme: light dark;
 }
 
+[data-color-mode="light"] {
+    color-scheme: light;
+}
+
+[data-color-mode="dark"] {
+    color-scheme: dark;
+}
+
 @theme inline {
     --color-*: initial;
     --color-surface: var(--surface);
@@ -21,4 +29,5 @@
     --color-avatar-purple: var(--avatar-purple);
     --color-avatar-amber: var(--avatar-amber);
     --color-on-avatar: var(--on-avatar);
+    --color-backdrop: var(--backdrop);
 }

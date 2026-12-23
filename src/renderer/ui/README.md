@@ -44,8 +44,12 @@ export type UIComponentProps<BaseProps, CustomProps = {}> = Omit<BaseProps, keyo
    | --- | --- |
    | Avatar | the avatar |
    | Button | the button |
+   | Dialog | the popup |
+   | DialogTitle | the title |
    | Menu | the trigger |
    | MenuItem | the item |
+   | SegmentedControl | the group |
+   | SegmentedControlItem | the item |
    | TextField | the input |
 
 2. **className.** Always accepted, any class allowed, and the caller wins. Merge with `twMerge(own, variant, className)`, `className` last.
