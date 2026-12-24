@@ -2,14 +2,16 @@ import { join } from 'node:path';
 import { Layer, ManagedRuntime } from 'effect';
 import { app, BrowserWindow, shell } from 'electron';
 import { AccountService } from './mail/account-service.ts';
+import { DatabaseService } from './database-service.ts';
 import { ipc } from './ipc.ts';
 import { httpLayer } from './http.ts';
 import { logger } from './log.ts';
 import { MailboxService } from './mail/mailbox-service.ts';
+import { MessageRepository } from './mail/message-repository.ts';
 
 process.loadEnvFile();
 
-const services = MailboxService.layer.pipe(Layer.provideMerge(AccountService.layer), Layer.provideMerge(Layer.mergeAll(httpLayer, logger)));
+const services = MailboxService.layer.pipe(Layer.provide(MessageRepository.layer), Layer.provide(DatabaseService.layer), Layer.provideMerge(AccountService.layer), Layer.provideMerge(Layer.mergeAll(httpLayer, logger)));
 const runtime = ManagedRuntime.make(ipc.pipe(Layer.provide(services)));
 
 Promise.all([

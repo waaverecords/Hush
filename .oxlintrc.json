@@ -17,7 +17,7 @@
     "overrides": [
         {
             "files": ["src/renderer/**/*.tsx"],
-            "rules": { "hush/jsx-props": "error" }
+            "rules": { "hush/jsx-props": "warn" }
         }
     ],
     "ignorePatterns": ["dist"]

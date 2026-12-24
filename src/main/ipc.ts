@@ -1,6 +1,6 @@
 import { resolveMx } from 'node:dns/promises';
-import { Effect, Exit, Fiber, FiberHandle, Layer, Schema } from 'effect';
-import { ipcMain } from 'electron';
+import { Effect, Exit, Fiber, FiberHandle, Layer, Schema, Stream } from 'effect';
+import { BrowserWindow, ipcMain } from 'electron';
 import { PublicError, SimpleError, type MainError } from '../common/errors.ts';
 import { exit } from '../common/ipc.ts';
 import { type Account, AccountService } from './mail/account-service.ts';
@@ -18,6 +18,11 @@ export const ipc = Layer.effectDiscard(Effect.gen(function* () {
             Effect.flatMap(Schema.encodeEffect(exit))
         )));
     }
+
+    const { messagesChanged } = yield* MailboxService;
+    yield* Effect.forkScoped(Stream.runForEach(messagesChanged, address => Effect.sync(() =>
+        BrowserWindow.getAllWindows().forEach(window => window.webContents.send('messagesChanged', address))
+    )));
 }));
 
 const handle = <Payload extends Schema.Top, A>(payload: Payload, run: (payload: Payload['Type']) => Effect.Effect<A, MainError>) => ({ payload, run });
@@ -29,7 +34,10 @@ const handlers = Effect.gen(function* () {
 
     return {
         getAccounts: handle(Schema.Void, () => accountService.getAll),
-        getMessages: handle(Schema.Struct({ address: Schema.String, cursor: Schema.optional(Schema.String) }), ({ address, cursor }) => mailboxService.getMessages(address, cursor)),
+        getMessages: handle(Schema.Struct({ address: Schema.String, limit: Schema.Int }), ({ address, limit }) => mailboxService.getMessages(address, limit)),
+        sync: handle(Schema.Struct({ address: Schema.String }), ({ address }) => mailboxService.sync(address)),
+        syncOlder: handle(Schema.Struct({ address: Schema.String }), ({ address }) => mailboxService.syncOlder(address)),
+        markAsRead: handle(Schema.Struct({ address: Schema.String, id: Schema.String }), ({ address, id }) => mailboxService.markAsRead(address, id)),
         getMessage: handle(Schema.Struct({ address: Schema.String, id: Schema.String }), ({ address, id }) => mailboxService.getMessage(address, id)),
 
         // TODO: review nomenclature

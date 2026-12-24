@@ -2,7 +2,7 @@ import { Effect, identity, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { SimpleError } from '../../../common/errors.ts';
 import { type OAuthConfig, sendOAuthRequest } from '../oauth.ts';
-import type { Folder, Mailbox, Summary } from './index.ts';
+import type { Change, Folder, Mailbox, Summary } from './index.ts';
 
 export const id = 'gmail';
 export const mx = /\.google(mail)?\.com$/i;
@@ -52,6 +52,7 @@ const _Changed = Schema.optionalKey(Schema.Array(Schema.Struct({
     message: Schema.Struct({
         id: Schema.String,
     }),
+    labelIds: Schema.optionalKey(Schema.Array(Schema.String)),
 })));
 
 const HistoryResponse = Schema.Struct({
@@ -83,7 +84,15 @@ export const getMailbox = (accessToken: string): Mailbox => {
             if (!since)
                 return { marker: (yield* sendRequest(accessToken, '/profile', ProfileResponse)).historyId };
 
-            const ids = new Set<string>();
+            const changes = new Map<string, Change>();
+            const addChange = (id: string, { folders, ...change }: Partial<Change>) => {
+                const previous = changes.get(id);
+                changes.set(id, { ...previous, ...change, id, folders: { ...previous?.folders, ...folders } });
+            };
+            const labelsToChange = (labelIds: readonly string[], isAdded: boolean) => ({
+                ...labelIds.includes('UNREAD') && { read: !isAdded },
+                folders: Object.fromEntries(labelIds.map(id => [id, isAdded]))
+            });
             let marker: string | undefined;
             let pageToken: string | undefined;
             do {
@@ -94,9 +103,12 @@ export const getMailbox = (accessToken: string): Mailbox => {
                 });
 
                 const page = yield* sendRequest(accessToken, `/history?${params}`, HistoryResponse);
-                for (const { messagesAdded = [], messagesDeleted = [], labelsAdded = [], labelsRemoved = [] } of page.history ?? [])
-                    for (const { message } of [...messagesAdded, ...messagesDeleted, ...labelsAdded, ...labelsRemoved])
-                        ids.add(message.id);
+                for (const { messagesAdded = [], messagesDeleted = [], labelsAdded = [], labelsRemoved = [] } of page.history ?? []) {
+                    for (const { message } of messagesAdded) addChange(message.id, {});
+                    for (const { message, labelIds = [] } of labelsAdded) addChange(message.id, labelsToChange(labelIds, true));
+                    for (const { message, labelIds = [] } of labelsRemoved) addChange(message.id, labelsToChange(labelIds, false));
+                    for (const { message } of messagesDeleted) addChange(message.id, { deleted: true });
+                }
 
                 marker ??= page.historyId;
                 pageToken = page.nextPageToken;
@@ -104,7 +116,7 @@ export const getMailbox = (accessToken: string): Mailbox => {
             } while (pageToken);
 
             return {
-                ids: [...ids],
+                changes: [...changes.values()],
                 marker
             };
         }).pipe(
@@ -122,19 +134,23 @@ export const getMailbox = (accessToken: string): Mailbox => {
             ]
         ),
 
-        getMessages: ({ folder, query, cursor }) => Effect.gen(function* () {
+        getMessages: ({ folder, query, before, cursor, full, getSavedIds }) => Effect.gen(function* () {
+            const search = [query, before && `before:${Math.ceil(before.getTime() / 1000) + 1}`].filter(Boolean).join(' ');
             const params = new URLSearchParams({
                 maxResults: '25',
                 includeSpamTrash: String(folder === 'SPAM' || folder === 'TRASH'),
                 ...folder && { labelIds: folder },
-                ...query && { q: query },
+                ...search && { q: search },
                 ...cursor && { pageToken: cursor },
             });
             const { messages = [], nextPageToken } = yield* sendRequest(accessToken, `/messages?${params}`, MessagesResponse);
+            const ids = messages.map(({ id }) => id);
+            const savedIds = yield* getSavedIds(ids);
             return {
+                ids,
                 messages: yield* Effect.forEach(
-                    messages,
-                    ({ id }) => Effect.map(
+                    ids.filter(id => !savedIds.includes(id)),
+                    id => full ? mailbox.getMessage(id) : Effect.map(
                         sendRequest(accessToken, `/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, GmailMessage),
                         toSummary
                     ),
@@ -164,7 +180,7 @@ export const getMailbox = (accessToken: string): Mailbox => {
                     ...toSummary(message),
                     to: addressesStrToArray(getHeaderValue(message, 'To') || ''),
                     cc: addressesStrToArray(getHeaderValue(message, 'Cc') || ''),
-                    html: content,
+                    body: content,
                 };
             }
         ),
@@ -187,7 +203,7 @@ export const getMailbox = (accessToken: string): Mailbox => {
             ).pipe(Effect.asVoid)
         ,
 
-        saveDraft: ({ id, replyTo, to, cc = [], subject, html }) => Effect.gen(function* () {
+        saveDraft: ({ id, replyTo, to, cc = [], subject, body }) => Effect.gen(function* () {
             const source = replyTo ?? id;
             const original = source && (yield* sendRequest(accessToken, `/messages/${source}?format=metadata`, GmailMessage));
             const parent = original && getHeaderValue(original, replyTo ? 'Message-ID' : 'In-Reply-To');
@@ -206,7 +222,7 @@ export const getMailbox = (accessToken: string): Mailbox => {
                 'Content-Type: text/html; charset=utf-8',
                 'Content-Transfer-Encoding: base64',
                 '',
-                Buffer.from(html).toString('base64').replace(/.{76}/g, '$&\r\n')
+                Buffer.from(body).toString('base64').replace(/.{76}/g, '$&\r\n')
             ].join('\r\n');
             const message = {
                 raw: Buffer.from(raw).toString('base64url'),

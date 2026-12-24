@@ -26,15 +26,29 @@ export interface Mailbox {
     getChanges(since?: string): Result<Changes>;
     getFolders: Result<Folder[]>;
     getMessage(id: string): Result<Message>;
-    getMessages(options: { folder?: string, query?: string, cursor?: string }): Result<Page>;
+    getMessages(options: {
+        folder?: string,
+        query?: string,
+        before?: Date,
+        cursor?: string,
+        full?: boolean,
+        getSavedIds: (ids: readonly string[]) => Result<readonly string[]>
+    }): Result<MessagePage>;
     updateMessage(id: string, change: { read?: boolean, folder?: string }): Result<void>;
     saveDraft(draft: Draft): Result<string>;
     sendDraft(id: string): Result<void>;
 }
 
 export interface Changes {
-    ids?: string[];
+    changes?: Change[];
     marker: string;
+}
+
+export interface Change {
+    id: string;
+    deleted?: boolean;
+    read?: boolean;
+    folders: Record<string, boolean>;
 }
 
 export interface Folder {
@@ -56,12 +70,16 @@ export const Message = Schema.Struct({
     ...Summary.fields,
     to: Schema.Array(Schema.String),
     cc: Schema.Array(Schema.String),
-    html: Schema.String
+    body: Schema.String
 });
 export type Message = typeof Message.Type;
 
-export const Page = Schema.Struct({ messages: Schema.Array(Summary), cursor: Schema.optionalKey(Schema.String) });
-export type Page = typeof Page.Type;
+export const MessagePage = Schema.Struct({
+    ids: Schema.Array(Schema.String),
+    messages: Schema.Array(Schema.Union([Message, Summary])),
+    cursor: Schema.optionalKey(Schema.String)
+});
+export type MessagePage = typeof MessagePage.Type;
 
 export interface Draft {
     id?: string;
@@ -69,5 +87,5 @@ export interface Draft {
     to: string[];
     cc?: string[];
     subject: string;
-    html: string;
+    body: string;
 }

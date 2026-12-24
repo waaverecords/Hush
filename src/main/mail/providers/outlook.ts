@@ -1,7 +1,7 @@
 import { Effect, Schema } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { type OAuthConfig, sendOAuthRequest } from '../oauth.ts';
-import type { Mailbox } from './index.ts';
+import type { Change, Mailbox } from './index.ts';
 
 export const id = 'outlook';
 
@@ -24,15 +24,15 @@ export const getAddress = (accessToken: string) =>
 export const getMailbox = (accessToken: string): Mailbox => {
     const mailbox: Mailbox = {
         getChanges: since => Effect.gen(function* () {
-            const ids = new Set<string>();
+            const changes = new Map<string, Change>();
             let link = since ?? `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?${new URLSearchParams({
                 $select: 'isRead',
                 $filter: `receivedDateTime ge ${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()}`
             })}`;
             while (true) {
                 const page: typeof Delta.Type = yield* request(accessToken, Delta, link);
-                for (const { id } of page.value) ids.add(id);
-                if ('@odata.deltaLink' in page) return { ...since && { ids: [...ids] }, marker: page['@odata.deltaLink'] };
+                for (const { id, isRead, '@removed': removed } of page.value) changes.set(id, { id, read: isRead, folders: { INBOX: !removed } });
+                if ('@odata.deltaLink' in page) return { ...since && { changes: [...changes.values()] }, marker: page['@odata.deltaLink'] };
                 link = page['@odata.nextLink'];
             }
         }).pipe(Effect.catchIf(
@@ -49,6 +49,10 @@ export const getMailbox = (accessToken: string): Mailbox => {
     return mailbox;
 };
 
-const Emails = Schema.Array(Schema.Struct({ id: Schema.String }));
+const Emails = Schema.Array(Schema.Struct({
+    id: Schema.String,
+    isRead: Schema.optionalKey(Schema.Boolean),
+    '@removed': Schema.optionalKey(Schema.Unknown)
+}));
 const Delta = Schema.Union([Schema.Struct({ value: Emails, '@odata.deltaLink': Schema.String }), Schema.Struct({ value: Emails, '@odata.nextLink': Schema.String })]);
 const Profile = Schema.Struct({ mail: Schema.NullOr(Schema.String), userPrincipalName: Schema.String });

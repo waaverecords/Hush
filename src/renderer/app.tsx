@@ -1,12 +1,12 @@
 import { Effect } from 'effect';
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AddMailbox } from './components/add-mailbox';
 import { EmailView } from './components/email-view';
 import { Problem } from './components/problem';
 import { Switcher } from './components/switcher';
 import { useSettingLayoutEffect } from './settings';
-import { currentMailbox, load, loadEmail, open, openEmail, resizeList, start, useStore } from './store';
+import { currentMailbox, load, loadEmail, loadMore, open, resizeList, start, useStore } from './store';
 
 import.meta.glob('./themes/*.css', { eager: true });
 
@@ -16,7 +16,7 @@ const formatDate = (date: Date) => date.toLocaleString(undefined, date.toDateStr
 
 function App() {
     const mailbox = useStore(currentMailbox), view = useStore(state => state.view), listWidth = useStore(state => state.listWidth);
-    const email = openEmail(mailbox), address = mailbox?.address, id = email?.id, needsLoading = !!email && !email.html;
+    const email = mailbox?.openEmail, address = mailbox?.address, id = email?.id, needsLoading = !!email && !email.body;
 
     useSettingLayoutEffect('appearance.colorMode.colorMode', colorMode => {
          document.documentElement.dataset.colorMode = colorMode;
@@ -33,19 +33,39 @@ function App() {
         </header>
         <div className="flex min-h-0 flex-1">
             <nav style={{ width: listWidth }} className="max-w-[calc(100%-20rem)] shrink-0 overflow-y-auto border-r border-line">
-                {mailbox?.emails.map(({ id, from, subject, date, read }) =>
-                    <button key={id} onClick={() => open(mailbox.address, id)} className={`block w-full px-4 py-3 text-left ${view === 'mail' && id === email?.id ? 'bg-selected' : 'hover:bg-hover'}`}>
+                {mailbox?.error && <div className="border-b border-line px-4 py-3 wrap-anywhere">
+                    <Problem
+                        what="Emails didn't load"
+                        error={mailbox.error}
+                    />
+                    {mailbox.error._tag !== 'hush/SignInRequiredError' && <button
+                        onClick={() => load(mailbox.address)}
+                        className="mt-2 text-muted hover:underline"
+                    >
+                        Try again
+                    </button>}
+                </div>}
+                {mailbox?.emails.map(summary =>
+                    <button
+                        key={summary.id}
+                        onClick={() => open(mailbox.address, summary)}
+                        className={`block w-full px-4 py-3 text-left ${view === 'mail' && summary.id === email?.id ? 'bg-selected' : 'hover:bg-hover'}`}
+                    >
                         <span className="flex justify-between gap-2">
-                            <span className={`truncate ${read ? '' : 'font-bold'}`}>{senderName(from)}</span>
-                            <span className="shrink-0 text-sm text-muted">{formatDate(date)}</span>
+                            <span className={`truncate ${summary.read ? '' : 'font-bold'}`}>{senderName(summary.from)}</span>
+                            <span className="shrink-0 text-sm text-muted">{formatDate(summary.date)}</span>
                         </span>
-                        <span className="block truncate">{subject || '(no subject)'}</span>
+                        <span className="block truncate">{summary.subject || '(no subject)'}</span>
                     </button>
                 )}
-                {mailbox?.error ? <div className="px-4 py-3"><Problem what="Emails didn't load" error={mailbox.error} /></div>
-                    : mailbox?.loading ? <p role="status" className="px-4 py-3 text-muted">Loading emails…</p>
-                    : !mailbox?.emails.length && <p className="px-4 py-3 text-muted">No emails yet</p>}
-                {mailbox && !mailbox.loading && mailbox.error?._tag !== 'hush/SignInRequiredError' && (mailbox.error || mailbox.cursor) && <button onClick={() => load(mailbox.address, mailbox.cursor)} className="w-full px-4 py-3 text-left text-muted hover:bg-hover">{mailbox.error ? 'Try again' : 'Load more'}</button>}
+                {mailbox?.loading ? <p role="status" className="px-4 py-3 text-muted">Loading emails…</p>
+                    : !mailbox?.error && !mailbox?.emails.length && <p className="px-4 py-3 text-muted">No emails yet</p>}
+                {mailbox && !mailbox.loading && (mailbox.hasMore || mailbox.emails.length >= mailbox.limit) && <button
+                    onClick={() => loadMore(mailbox)}
+                    className="w-full px-4 py-3 text-left text-muted hover:bg-hover"
+                >
+                    Load more
+                </button>}
             </nav>
             <div role="separator" aria-orientation="vertical" aria-label="Resize email list" onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)} onPointerMove={event => event.currentTarget.hasPointerCapture(event.pointerId) && resizeList(event.clientX)} className="z-10 -mr-2 w-2 shrink-0 cursor-col-resize touch-none select-none hover:bg-selected active:bg-selected" />
             <main className="flex min-w-0 flex-col flex-1 overflow-y-auto p-8">
